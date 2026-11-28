@@ -102,6 +102,11 @@ Crear ruta
                                         <button onclick="consultarRuta('{{ url('/consulta') }}','consulta', '{{ url('/rutas') }}','{{$tipo_usuario_valor}}',getIdCooperativa());" type="button" class="btn btn-info" id="bt_consultar"> Consultar</button>
                                     @endif
                                 </div>
+                                <div class="form-group">
+                                    <input type="file" id="kml_file" accept=".kml,application/vnd.google-earth.kml+xml" style="display:none;" onchange="importarKml(this);" />
+                                    <button onclick="document.getElementById('kml_file').click();" type="button" class="btn btn-success" id="bt_importar_kml"><i class="fa fa-upload"></i> Importar KML</button>
+                                    <span class="help-block" id="span_kml"></span>
+                                </div>
                             </div>
                         </div>
                         <div class="col-sm-12 col-md-7 text-center">
@@ -744,6 +749,92 @@ Crear ruta
             map.setZoom(13);
             }
             // heatmap opcional si lo necesitas
+        }
+
+        // ============================
+        // Importar KML: toma el recorrido (LineString) del archivo y lo deja listo para guardar
+        // ============================
+        function parseKmlCoordinates(texto) {
+            // "lng,lat[,alt] lng,lat[,alt] ..." -> [{lat,lng}], descartando basura (p. ej. "-79.96)")
+            var puntos = [];
+            (texto || '').trim().split(/\s+/).forEach(function (tupla) {
+                var partes = tupla.split(',');
+                if (partes.length < 2) return;
+                var lng = safeFloat(partes[0].replace(/[^0-9.\-]/g, ''));
+                var lat = safeFloat(partes[1].replace(/[^0-9.\-]/g, ''));
+                if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
+                puntos.push({ lat: lat, lng: lng });
+            });
+            return puntos;
+        }
+
+        function importarKml(input) {
+            var span = document.getElementById('span_kml');
+            var archivo = input.files && input.files[0];
+            if (!archivo) return;
+            span.textContent = 'Leyendo archivo...';
+
+            var reader = new FileReader();
+            reader.onload = function (e) {
+                input.value = ''; // permite volver a elegir el mismo archivo
+                var xml = new DOMParser().parseFromString(e.target.result, 'text/xml');
+                if (xml.getElementsByTagName('parsererror').length > 0) {
+                    span.textContent = '';
+                    alert('El archivo no es un KML válido.');
+                    return;
+                }
+
+                // Recorrido: todas las LineString del archivo, en orden.
+                var puntos = [];
+                var lineas = xml.getElementsByTagName('LineString');
+                for (var i = 0; i < lineas.length; i++) {
+                    var coords = lineas[i].getElementsByTagName('coordinates')[0];
+                    if (coords) puntos = puntos.concat(parseKmlCoordinates(coords.textContent));
+                }
+                // Si no hay LineString, se arma el recorrido con los Point en orden.
+                if (puntos.length === 0) {
+                    var pts = xml.getElementsByTagName('Point');
+                    for (var j = 0; j < pts.length; j++) {
+                        var c = pts[j].getElementsByTagName('coordinates')[0];
+                        if (c) puntos = puntos.concat(parseKmlCoordinates(c.textContent));
+                    }
+                }
+
+                // Quitar puntos repetidos consecutivos (el equipo detenido genera muchos).
+                puntos = puntos.filter(function (p, k) {
+                    return k === 0 || p.lat !== puntos[k - 1].lat || p.lng !== puntos[k - 1].lng;
+                });
+
+                if (puntos.length < 2) {
+                    span.textContent = '';
+                    alert('El KML no contiene un recorrido (LineString) con coordenadas válidas.');
+                    return;
+                }
+
+                // Mismo formato que devuelve "Consultar" ({lat, lng, fecha}); es lo que se envía al guardar.
+                array_ruta = puntos.map(function (p) { return { lat: p.lat, lng: p.lng, fecha: '' }; });
+                generateRoute(array_ruta);
+
+                var bounds = new google.maps.LatLngBounds();
+                puntos.forEach(function (p) { bounds.extend(p); });
+                map.fitBounds(bounds);
+
+                // Descripción sugerida desde el KML ("Ruta: XXX" en la descripción del documento), solo si está vacía.
+                var descripcion = document.getElementById('descripcion');
+                if (descripcion && descripcion.value.trim() === '') {
+                    var doc = xml.getElementsByTagName('Document')[0];
+                    var descNodo = doc ? doc.getElementsByTagName('description')[0] : null;
+                    var m = descNodo ? /Ruta:\s*([^<\n]+?)\s*(?:<br>|$)/i.exec(descNodo.textContent) : null;
+                    if (m) descripcion.value = m[1].trim();
+                }
+
+                span.textContent = 'KML importado: ' + archivo.name + ' (' + array_ruta.length + ' puntos).';
+            };
+            reader.onerror = function () {
+                span.textContent = '';
+                alert('No se pudo leer el archivo.');
+            };
+            reader.readAsText(archivo);
         }
 
         // ============================
