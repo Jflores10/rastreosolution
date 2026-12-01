@@ -224,6 +224,8 @@
                                 <br />
                                 <input onclick="buscar();" type="button" value="Buscar"
                                     class="btn btn-primary search-options__button" />
+                                <button onclick="reportePdf();" type="button" class="btn btn-default"><i
+                                        class="fa fa-file-pdf-o"></i> Reporte PDF</button>
                                 {{-- <button type="submit" class="btn btn-default">Buscar</button> --}}
                                 @if ($tipo === 'L')
                                     <input onclick="finalizarTodos();" id="btnRecalculoAll" type="button"
@@ -666,6 +668,26 @@
             var form = document.getElementById('formDespacho');
             form.action = "{{ url('/despachos/search') }}";
             form.submit();
+        }
+
+        // Reporte PDF de la pestaña actual con los filtros del formulario (todas las páginas).
+        // Sin unidades seleccionadas, el reporte incluye todas las de la cooperativa.
+        function reportePdf() {
+            if (!$('#cooperativa_search').val()) {
+                alert('Seleccione una cooperativa.');
+                return;
+            }
+            if (!$('#desde').val() || !$('#hasta').val()) {
+                alert('Seleccione el rango de fechas.');
+                return;
+            }
+            var form = document.getElementById('formDespacho');
+            var actionAnterior = form.action;
+            form.action = "{{ url('/despachos/reporte-pdf') }}";
+            form.target = '_blank';
+            form.submit();
+            form.target = '';
+            form.action = actionAnterior;
         }
 
         function eliminarTodos() {
