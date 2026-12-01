@@ -255,6 +255,7 @@
                     </div>
                     <div class="col-xs-12 col-md-12">
                         @if ($despachos->count() > 0)
+                            @php $mapaFormatosTicket = \App\Cooperativa::mapaFormatosTicket(); @endphp
                             <div class="table-responsive">
                                 <table class="table table-hover">
                                     <th>Unidad</th>
@@ -317,9 +318,24 @@
                                                         type="button" class="btn btn-default"><i
                                                             class="fa fa-print"></i> Info</button></td>
                                             @endif
-                                                <td class="acciones"><button onclick="construirImpresion('{{ $despacho->_id }}', null, '{{ $despacho->unidad != null ? $despacho->unidad->cooperativa_id : '' }}');"
-                                                    type="button" class="btn btn-default"><i class="fa fa-print"></i>
-                                                    Imprimir</button></td>
+                                                @php
+                                                    // Formatos de impresión habilitados para la cooperativa del despacho (por defecto Formato 1)
+                                                    $coopDespacho = $despacho->unidad != null ? (string) $despacho->unidad->cooperativa_id : '';
+                                                    $formatosDespacho = isset($mapaFormatosTicket[$coopDespacho]) ? $mapaFormatosTicket[$coopDespacho] : [1];
+                                                @endphp
+                                                <td class="acciones" style="white-space: nowrap;">
+                                                    @if (count($formatosDespacho) === 1)
+                                                        <button onclick="imprimirFormatoTicket('{{ $despacho->_id }}', {{ $formatosDespacho[0] }});"
+                                                            type="button" class="btn btn-default"><i class="fa fa-print"></i>
+                                                            Imprimir</button>
+                                                    @else
+                                                        @foreach ($formatosDespacho as $formatoTicket)
+                                                            <button onclick="imprimirFormatoTicket('{{ $despacho->_id }}', {{ $formatoTicket }});"
+                                                                type="button" class="btn btn-default" title="Imprimir Formato {{ $formatoTicket }}"><i class="fa fa-print"></i>
+                                                                Formato {{ $formatoTicket }}</button>
+                                                        @endforeach
+                                                    @endif
+                                                </td>
                                             @if ($tipo === 'C' && Auth::user()->tipo_usuario->valor == 1)
                                                 <td class="acciones"><button onclick="revertirCancelacion('{{ $despacho->_id }}');"
                                                     type="button" class="btn btn-warning"><i class="fa fa-undo"></i>

@@ -172,6 +172,8 @@ Route::group(['middleware' => ['auth', 'usuario']], function () {
     Route::get('consola', 'HomeController@consola');
     Route::get('en-linea/{ruta}', 'HomeController@en_linea');
     Route::get('en-linea', 'HomeController@showEnLinea');
+    Route::get('despachos-en-linea', 'DespachoEnLineaController@index');
+    Route::get('despachos-en-linea/{ruta}/datos', 'DespachoEnLineaController@datos');
 
     Route::group(['prefix' => 'puntos-virtuales'], function () {
         Route::get('search', 'PuntoVirtualController@search')->name('puntos-virtuales.search');

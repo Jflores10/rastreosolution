@@ -1,0 +1,222 @@
+@extends('layouts.app')
+@section('title')
+    Despachos en línea
+@endsection
+@section('styles')
+<style>
+    /* Ocultar el reloj del encabezado (layout) en esta pantalla */
+    #reloj { display: none !important; }
+    .del-filtros .form-group { margin-right: 12px; }
+    .del-estado { margin-left: 10px; color: #666; font-size: 12px; }
+    .del-estado .punto-vivo { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #4caf50; margin-right: 4px; }
+    .del-estado.pausado .punto-vivo { background: #bbb; }
+    .del-estado.error .punto-vivo { background: #e53935; }
+    .del-leyenda span { display: inline-block; padding: 1px 8px; margin-right: 6px; font-size: 11px; font-weight: bold; }
+
+    .del-wrap { max-height: calc(100vh - 230px); overflow: auto; border: 1px solid #ccc; background: #fff; }
+    .del-tabla { border-collapse: separate; border-spacing: 0; font-size: 11px; }
+    .del-tabla th, .del-tabla td { padding: 2px 4px; white-space: nowrap; vertical-align: middle;
+        border-right: 1px solid #d6d6d6; border-bottom: 1px solid #d6d6d6; background: #fff; line-height: 1.25; }
+    .del-tabla thead th { position: sticky; top: 0; z-index: 2; background: #f0f0f0; text-align: center; font-weight: bold; }
+    .del-tabla thead tr.sub th { font-weight: normal; font-size: 10px; }
+    .del-tabla .fija { position: sticky; left: 0; z-index: 1; background: #fafafa; border-right: 2px solid #999; text-align: left; }
+    .del-tabla thead th.fija { z-index: 3; background: #e6e6e6; }
+    .del-tabla .unidad { font-weight: bold; font-size: 12px; }
+    .del-tabla .placa { color: #666; margin-left: 4px; }
+    .del-tabla .estado { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+    .del-tabla .estado.P { background: #4caf50; }
+    .del-tabla .estado.C { background: #9e9e9e; }
+    .del-tabla td.hora { text-align: left; border-left: 2px solid #999; }
+    .del-tabla td.hora .marca { color: #555; }
+    .del-tabla td.min { text-align: center; font-weight: bold; min-width: 26px; }
+    .del-tabla td.atraso, .del-leyenda .atraso { background: #f28b82; }
+    .del-tabla td.adelanto, .del-leyenda .adelanto { background: #8bc34a; }
+    .del-tabla td.atiempo, .del-leyenda .atiempo { background: #4fc3f7; }
+    .del-tabla td.sinmarca, .del-leyenda .sinmarca { background: #eee; color: #999; font-weight: normal; }
+    .del-tabla td.total { text-align: center; border-left: 2px solid #999; }
+    .del-tabla tbody tr:hover td.hora, .del-tabla tbody tr:hover td.fija, .del-tabla tbody tr:hover td.total { background: #fffbe0; }
+    .del-tabla tr.culminado td.fija .unidad { color: #777; }
+    @keyframes del-cambio { from { box-shadow: inset 0 0 0 2px #ff9800; } to { box-shadow: inset 0 0 0 2px transparent; } }
+    .del-tabla td.cambio { animation: del-cambio 3s ease-out; }
+</style>
+@endsection
+@section('content')
+    <div class="page-title">
+        <div class="title_left">
+            <h3>Despachos en línea</h3>
+        </div>
+    </div>
+    <div class="clearfix"></div>
+    <div class="row">
+        <div class="col-sm-12">
+            <div class="x_panel">
+                <div class="x_content">
+                    <div class="form-inline del-filtros">
+                        <div class="form-group" {!! ($cooperativas->count() === 1) ? 'style="display:none;"' : '' !!}>
+                            <label for="del_cooperativa">Cooperativa</label>
+                            <select class="form-control input-sm" id="del_cooperativa">
+                                <option value="" disabled {{ ($cooperativas->count() > 1) ? 'selected' : '' }}>Seleccione una cooperativa...</option>
+                                @foreach($cooperativas as $cooperativa)
+                                    <option value="{{ $cooperativa->_id }}" {{ ($cooperativas->count() === 1) ? 'selected' : '' }}>{{ $cooperativa->descripcion }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="del_ruta">Ruta</label>
+                            <select class="form-control input-sm" id="del_ruta">
+                                <option value="" selected disabled>Seleccione una ruta...</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label><input type="checkbox" id="del_culminados" checked /> Mostrar culminados</label>
+                        </div>
+                        <button type="button" class="btn btn-default btn-sm" id="del_actualizar" title="Actualizar ahora"><i class="fa fa-refresh"></i></button>
+                        <span class="del-estado pausado" id="del_estado"><span class="punto-vivo"></span><span id="del_estado_txt">Seleccione una ruta</span></span>
+                    </div>
+                    <div class="del-leyenda" style="margin: 8px 0;">
+                        <span class="atraso">+ Atraso</span><span class="adelanto">- Adelanto</span><span class="atiempo">0 A tiempo</span><span class="sinmarca">-- Sin marca</span>
+                    </div>
+                    <div class="del-wrap" id="del_wrap">
+                        <div style="padding: 15px; color: #777;">Seleccione una ruta para ver los despachos del día.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+@endsection
+
+@section('scripts')
+<script>
+(function () {
+    var INTERVALO_MS = 15000;          // frecuencia de actualización
+    var URL_RUTAS = '{{ url('rutas') }}';
+    var URL_DATOS = '{{ url('despachos-en-linea') }}';
+
+    var temporizador = null;
+    var cargando = false;
+    var ultimoDato = null;             // para resaltar celdas que cambian
+    var peticion = 0;
+
+    function esc(t) {
+        return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+        });
+    }
+
+    function estado(texto, clase) {
+        $('#del_estado').removeClass('pausado error').addClass(clase || '');
+        $('#del_estado_txt').text(texto);
+    }
+
+    function cargarRutas(coop, rutaGuardada) {
+        $.get(URL_RUTAS + '/' + coop + '/listar', function (data) {
+            var select = $('#del_ruta').empty()
+                .append('<option value="" selected disabled>Seleccione una ruta...</option>');
+            for (var i = 0; i < data.length; i++)
+                select.append($('<option>', { value: data[i]._id, text: data[i].descripcion }));
+            if (rutaGuardada && select.find('option[value="' + rutaGuardada + '"]').length)
+                select.val(rutaGuardada).trigger('change');
+        }, 'json');
+    }
+
+    function claseMinutos(min) {
+        if (min === null || min === undefined) return ['sinmarca', '--'];
+        if (min > 0) return ['atraso', '+' + min];
+        if (min < 0) return ['adelanto', String(min)];
+        return ['atiempo', '0'];
+    }
+
+    function render(data) {
+        var anterior = {};
+        if (ultimoDato) ultimoDato.filas.forEach(function (f) { anterior[f.id] = f; });
+
+        var verCulminados = $('#del_culminados').is(':checked');
+        var h = [];
+        h.push('<table class="del-tabla"><thead><tr>');
+        h.push('<th class="fija" rowspan="2">Unidad</th><th rowspan="2">Salida</th>');
+        data.puntos.forEach(function (p) { h.push('<th colspan="2" style="border-left:2px solid #999;">' + esc(p) + '</th>'); });
+        h.push('<th colspan="2" style="border-left:2px solid #999;">Total min.</th></tr><tr class="sub">');
+        data.puntos.forEach(function () { h.push('<th style="border-left:2px solid #999;">Reloj / Marca</th><th>AT/AD</th>'); });
+        h.push('<th style="border-left:2px solid #999;">AT</th><th>AD</th></tr></thead><tbody>');
+
+        var visibles = 0;
+        data.filas.forEach(function (f) {
+            if (!verCulminados && f.estado === 'C') return;
+            visibles++;
+            var prev = anterior[f.id];
+            var at = 0, ad = 0;
+            h.push('<tr class="' + (f.estado === 'C' ? 'culminado' : '') + '">');
+            h.push('<td class="fija"><span class="estado ' + esc(f.estado) + '" title="' + (f.estado === 'C' ? 'Culminado' : 'En curso') + '"></span>' +
+                '<span class="unidad">' + esc(f.unidad) + '</span><span class="placa">' + esc(f.placa) + '</span></td>');
+            h.push('<td>' + esc(f.salida) + '</td>');
+            f.puntos.forEach(function (p, i) {
+                var cm = claseMinutos(p.min);
+                if (p.min > 0) at += p.min; else if (p.min < 0) ad += -p.min;
+                var cambio = prev && prev.puntos[i] && (prev.puntos[i].marca !== p.marca || prev.puntos[i].min !== p.min) ? ' cambio' : '';
+                h.push('<td class="hora' + cambio + '">' + esc(p.reloj || '--') + '<br/><span class="marca">' + esc(p.marca || '--') + '</span></td>');
+                h.push('<td class="min ' + cm[0] + cambio + '">' + cm[1] + '</td>');
+            });
+            h.push('<td class="total">' + at + '</td><td class="total" style="border-left:0;">' + ad + '</td></tr>');
+        });
+        if (!visibles)
+            h.push('<tr><td class="fija" colspan="' + (data.puntos.length * 2 + 4) + '">No hay despachos para hoy en esta ruta.</td></tr>');
+        h.push('</tbody></table>');
+
+        var wrap = $('#del_wrap');
+        var scrollTop = wrap.scrollTop(), scrollLeft = wrap.scrollLeft();
+        wrap.html(h.join(''));
+        // La segunda fila del encabezado queda fija justo debajo de la primera
+        var alto = wrap.find('thead tr:first-child th').first().outerHeight();
+        wrap.find('thead tr.sub th').css('top', alto + 'px');
+        wrap.scrollTop(scrollTop).scrollLeft(scrollLeft);
+    }
+
+    function actualizar() {
+        var ruta = $('#del_ruta').val();
+        if (!ruta || cargando) return;
+        if (document.hidden) { estado('En pausa (pestaña oculta)', 'pausado'); return; }
+        cargando = true;
+        var id = ++peticion;
+        estado('Actualizando...');
+        $.get(URL_DATOS + '/' + ruta + '/datos', function (data) {
+            if (id !== peticion || ruta !== $('#del_ruta').val()) return;
+            render(data);
+            ultimoDato = data;
+            estado('En línea · actualizado ' + data.actualizado + ' · cada ' + (INTERVALO_MS / 1000) + ' s');
+        }, 'json').fail(function () {
+            estado('Error al actualizar, se reintentará', 'error');
+        }).always(function () {
+            cargando = false;
+        });
+    }
+
+    function iniciar() {
+        if (temporizador) clearInterval(temporizador);
+        ultimoDato = null;
+        $('#del_wrap').html('<div style="padding: 15px; color: #777;">Cargando...</div>');
+        actualizar();
+        temporizador = setInterval(actualizar, INTERVALO_MS);
+    }
+
+    $('#del_cooperativa').on('change', function () {
+        localStorage.setItem('del_cooperativa', this.value);
+        cargarRutas(this.value, localStorage.getItem('del_ruta'));
+    });
+    $('#del_ruta').on('change', function () {
+        localStorage.setItem('del_ruta', this.value);
+        iniciar();
+    });
+    $('#del_culminados').on('change', function () { if (ultimoDato) { var d = ultimoDato; ultimoDato = null; render(d); ultimoDato = d; } });
+    $('#del_actualizar').on('click', actualizar);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) actualizar(); });
+
+    $(function () {
+        $('#menu_toggle').trigger('click');   // más espacio para la tabla
+        var sel = $('#del_cooperativa');
+        var guardada = localStorage.getItem('del_cooperativa');
+        if (!sel.val() && guardada && sel.find('option[value="' + guardada + '"]').length) sel.val(guardada);
+        if (sel.val()) sel.trigger('change');
+    });
+})();
+</script>
+@endsection

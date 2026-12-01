@@ -5,6 +5,7 @@
 }
 </style>
 @if (isset($reportes) && count($reportes) > 0)
+    @php $mapaFormatosTicket = \App\Cooperativa::mapaFormatosTicket(); @endphp
     @foreach ($reportes as $reporte)
         <h4>Unidad: {{ $reporte['unidad']['descripcion'] . '| Ruta: ' . $reporte['ruta']['descripcion'] }}</h4>
         <button onclick="printmult('{{$reporte['unidad']['_id']}}','{{$reporte['ruta']['_id']}}','N');" type="button" class="btn btn-default">TICKET MULTA</button>
@@ -175,7 +176,18 @@
                             </td>
                                
                             <td style="white-space: nowrap;">
-                                <a href="#" onclick="construirImpresion('{{ $despacho->_id }}', null, '{{ $despacho->unidad != null ? $despacho->unidad->cooperativa_id : '' }}');"><i class="fa fa-print"></i>&nbsp;Imprimir</a>
+                                @php
+                                    // Formatos de impresión habilitados para la cooperativa del despacho (por defecto Formato 1)
+                                    $coopDespacho = $despacho->unidad != null ? (string) $despacho->unidad->cooperativa_id : '';
+                                    $formatosDespacho = isset($mapaFormatosTicket[$coopDespacho]) ? $mapaFormatosTicket[$coopDespacho] : [1];
+                                @endphp
+                                @if (count($formatosDespacho) === 1)
+                                    <a href="#" onclick="imprimirFormatoTicket('{{ $despacho->_id }}', {{ $formatosDespacho[0] }}); return false;"><i class="fa fa-print"></i>&nbsp;Imprimir</a>
+                                @else
+                                    @foreach ($formatosDespacho as $formatoTicket)
+                                        <a href="#" onclick="imprimirFormatoTicket('{{ $despacho->_id }}', {{ $formatoTicket }}); return false;" title="Imprimir Formato {{ $formatoTicket }}" style="margin-right: 8px;"><i class="fa fa-print"></i>&nbsp;Formato {{ $formatoTicket }}</a>
+                                    @endforeach
+                                @endif
 
                             </td>
 

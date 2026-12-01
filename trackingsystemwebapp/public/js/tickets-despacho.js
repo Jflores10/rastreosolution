@@ -48,6 +48,12 @@ function construirImpresion(id, destino, coopId) {
     mostrarSelectorFormatoTicket(id, formatos);
 }
 
+// Imprime directamente un formato concreto (botones por formato en la tabla de despachos).
+function imprimirFormatoTicket(id, formato) {
+    var f = TICKET_FORMATOS[parseInt(formato, 10)] || TICKET_FORMATOS[1];
+    f.imprimir(id);
+}
+
 // Modal para elegir el formato cuando la cooperativa tiene más de uno.
 function mostrarSelectorFormatoTicket(id, formatos) {
     var modal = $('#modal_formato_ticket');
