@@ -2876,10 +2876,15 @@ class DespachoController extends Controller
                 )->first();
                 $array_ultimo = array();
 
+                // Cooperativas originales + cualquier cooperativa que tenga habilitado el Formato 2
+                $coopFormato = Cooperativa::find($cooperativaId);
+                $usaFormato2 = $coopFormato && in_array(2, $coopFormato->formatosTicket());
+
                 if (
                     $cooperativaId == '588d3d677aea915d897ff041' || $cooperativaId == '5d1114aa2243df71321d2682'
                     || $cooperativaId == '62d762dd2243df1cd73a79e2'
                     || $cooperativaId == '63e58b552243df4233755082'
+                    || $usaFormato2
                 ) {
                     //URBANO GUAYAQUIL  & ALBOSAO & TODO POLICENTRO
                     $tomorrow = new Carbon($despacho->fecha->format('Y-m-d 23:59:59'));

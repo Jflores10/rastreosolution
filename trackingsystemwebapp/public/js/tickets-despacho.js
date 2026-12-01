@@ -276,7 +276,7 @@ function imprimirFormato2(id, destino) {
         tabla.push('<table style="width:100%;">');
         tabla.push('<tbody>');
         tabla.push('<tr>');
-        tabla.push('<td  colspan="2">' + data.conductor.nombre + '</td>');
+        tabla.push('<td  colspan="2">' + (data.conductor ? data.conductor.nombre : '-') + '</td>');
         if (data.anterior != null) {
             tabla.push('<td>' + data.anterior.contador_inicial + '/' + data.anterior.contador_final +
                 '</td>');
@@ -379,7 +379,7 @@ function imprimirFormato2(id, destino) {
                 tabla.push('<td>-</td>');
             }
 
-            if (data.siguiente !== null) {
+            if (data.siguiente != null) {
                 if (data.siguiente.puntos_control[i] != null && data.siguiente.puntos_control[i] !=
                     undefined) {
                     let sig = new Date(parseInt(data.siguiente.puntos_control[i].tiempo_esperado.$date
@@ -462,7 +462,7 @@ function imprimirFormato2(id, destino) {
         if (data.unidad.cooperativa_id == '63e58b552243df4233755082') {
             tabla.push('<td>' + actualBusAT + '</td>')
         } else {
-            if (data.siguiente !== null) {
+            if (data.siguiente != null) {
                 tabla.push('<td>' + data.siguiente.contador_inicial + '/' + data.siguiente.contador_final +
                     '</td>');
             } else {
