@@ -166,8 +166,9 @@
         var scrollTop = wrap.scrollTop(), scrollLeft = wrap.scrollLeft();
         wrap.html(h.join(''));
         // La segunda fila del encabezado queda fija justo debajo de la primera
-        var alto = wrap.find('thead tr:first-child th').first().outerHeight();
-        wrap.find('thead tr.sub th').css('top', alto + 'px');
+        // (se mide una celda de una sola fila: "Unidad"/"Salida" ocupan las dos filas y darían un alto mayor)
+        var alto = wrap.find('thead tr:first-child th:not([rowspan])').first().outerHeight();
+        wrap.find('thead tr.sub th').css('top', (alto - 1) + 'px');
         wrap.scrollTop(scrollTop).scrollLeft(scrollLeft);
     }
 
