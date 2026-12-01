@@ -11,8 +11,37 @@ class Cooperativa extends Moloquent
         'taxis', 'ruc', 'despachos_atm', 'email','despachos_job','mascara',
         'importador_despachos', 'finalizacion_automatica',
         'redondear_tiempos_atraso', 'tolerancia_buffer_minutos','pto_bloques','dia_inicial','hora_sync','distancia_haversine','trafico',
-        'direcciones_tiempo_real', 'despacho_whatsapp'
+        'direcciones_tiempo_real', 'despacho_whatsapp', 'formatos_ticket'
     ];
+
+    // Formatos de ticket del botón "Imprimir" (ver public/js/tickets-despacho.js).
+    const FORMATOS_TICKET = [1, 2, 3];
+
+    // Normaliza la lista de formatos recibida del formulario; por defecto Formato 1.
+    public static function normalizarFormatosTicket($valor)
+    {
+        $formatos = array_values(array_unique(array_filter(
+            array_map('intval', (array) $valor),
+            function ($f) { return in_array($f, self::FORMATOS_TICKET, true); }
+        )));
+        sort($formatos);
+        return count($formatos) ? $formatos : [1];
+    }
+
+    // Formatos habilitados de esta cooperativa (por defecto Formato 1).
+    public function formatosTicket()
+    {
+        return self::normalizarFormatosTicket($this->formatos_ticket);
+    }
+
+    // Mapa { cooperativa_id: [formatos] } para las vistas que imprimen tickets.
+    public static function mapaFormatosTicket()
+    {
+        $mapa = [];
+        foreach (self::all(['_id', 'formatos_ticket']) as $cooperativa)
+            $mapa[(string) $cooperativa->_id] = $cooperativa->formatosTicket();
+        return $mapa;
+    }
     public function creador()
     {
         return $this->belongsTo('App\User');

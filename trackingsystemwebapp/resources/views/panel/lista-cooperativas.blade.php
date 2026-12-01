@@ -238,6 +238,15 @@ Cooperativas
                         </label>
                     </div>
                 </div>
+                <div class="form-group">
+                    <label class="control-label">Formatos de impresión del despacho</label>
+                    <div>
+                        <label class="checkbox-inline"><input type="checkbox" class="formato_ticket" value="1" /> Formato 1</label>
+                        <label class="checkbox-inline"><input type="checkbox" class="formato_ticket" value="2" /> Formato 2</label>
+                        <label class="checkbox-inline"><input type="checkbox" class="formato_ticket" value="3" /> Formato 3</label>
+                    </div>
+                    <small class="text-muted">Si marca varios, al imprimir se pregunta cuál usar. Sin marcar = Formato 1.</small>
+                </div>
               <div id="div-multa-tubo" class="form-group">
                   <label for="multa_tubo" class="col-sm-2 control-label">Multa tubo</label>
                   <div class="col-sm-10">

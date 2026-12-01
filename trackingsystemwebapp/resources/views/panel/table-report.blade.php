@@ -175,7 +175,7 @@
                             </td>
                                
                             <td style="white-space: nowrap;">
-                                <a href="#" onclick="construirImpresion('{{ $despacho->_id }}');"><i class="fa fa-print"></i>&nbsp;Imprimir</a>
+                                <a href="#" onclick="construirImpresion('{{ $despacho->_id }}', null, '{{ $despacho->unidad != null ? $despacho->unidad->cooperativa_id : '' }}');"><i class="fa fa-print"></i>&nbsp;Imprimir</a>
 
                             </td>
 

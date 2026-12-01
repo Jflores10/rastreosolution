@@ -72,6 +72,7 @@ class CooperativaController extends Controller
                 'trafico' => $request->input('trafico') == 'true'?true:false,
                 'direcciones_tiempo_real' => $request->input('direcciones_tiempo_real') == 'true'?true:false,
                 'despacho_whatsapp' => $request->input('despacho_whatsapp') == 'true'?true:false,
+                'formatos_ticket' => Cooperativa::normalizarFormatosTicket($request->input('formatos_ticket')),
 
                 'tolerancia_buffer_minutos' => $request->input('tolerancia_buffer_minutos')
             ]);
@@ -129,6 +130,7 @@ class CooperativaController extends Controller
             $cooperativa->trafico = $request->input('trafico') == 'true'?true:false;
             $cooperativa->direcciones_tiempo_real = $request->input('direcciones_tiempo_real') == 'true'?true:false;
             $cooperativa->despacho_whatsapp = $request->input('despacho_whatsapp') == 'true'?true:false;
+            $cooperativa->formatos_ticket = Cooperativa::normalizarFormatosTicket($request->input('formatos_ticket'));
 
             $cooperativa->dia_inicial = $request->input('dia_inicial');
             $cooperativa->hora_sync = $request->input('hora_sync');

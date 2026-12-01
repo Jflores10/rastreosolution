@@ -43,6 +43,7 @@ function editarCooperativa(url)
         trafico.checked = data.trafico??false;
         direcciones_tiempo_real.checked = data.direcciones_tiempo_real??false;
         despacho_whatsapp.checked = data.despacho_whatsapp??false;
+        setFormatosTicket(data.formatos_ticket);
 
 
         dia_inicial.value = data.dia_inicial;
@@ -107,6 +108,7 @@ function crearCooperativa(url)
         trafico: trafico.checked,
         direcciones_tiempo_real: direcciones_tiempo_real.checked,
         despacho_whatsapp: despacho_whatsapp.checked,
+        formatos_ticket: getFormatosTicket(),
 
         dia_inicial: dia_inicial.value,
         hora_sync: hora_sync.value
@@ -175,6 +177,7 @@ function actualizarCooperativa(url)
         trafico: trafico.checked,
         direcciones_tiempo_real: direcciones_tiempo_real.checked,
         despacho_whatsapp: despacho_whatsapp.checked,
+        formatos_ticket: getFormatosTicket(),
 
 
         dia_inicial: dia_inicial.value,
@@ -188,6 +191,18 @@ function actualizarCooperativa(url)
             mensajesError(data,div_descripcion,span_descripcion,div_multa_tubo,span_multa_tubo, div_ruc, span_ruc);
 
     }, "json");
+}
+
+// Formatos de impresión del despacho (Formato 1, 2, 3). Sin marcar = Formato 1.
+function getFormatosTicket() {
+    return $('.formato_ticket:checked').map(function () { return this.value; }).get();
+}
+
+function setFormatosTicket(formatos) {
+    formatos = (formatos && formatos.length) ? formatos.map(String) : ['1'];
+    $('.formato_ticket').each(function () {
+        this.checked = formatos.indexOf(this.value) !== -1;
+    });
 }
 
 function sync_bloques(dia) {
@@ -285,6 +300,7 @@ function cleanForm() {
     document.getElementById('pto_bloques').checked = false;
     document.getElementById('direcciones_tiempo_real').checked = false;
     document.getElementById('despacho_whatsapp').checked = false;
+    setFormatosTicket([1]);
 
     document.getElementById('dia_inicial').value = '';
     document.getElementById('hora_sync').value = '';
