@@ -247,6 +247,11 @@ Cooperativas
                     </div>
                     <small class="text-muted">Si marca varios, al imprimir se pregunta cuál usar. Sin marcar = Formato 1.</small>
                 </div>
+                <div class="form-group">
+                    <label class="control-label" for="formato_whatsapp">Formato predeterminado para envío por WhatsApp</label>
+                    <select class="form-control" id="formato_whatsapp" name="formato_whatsapp"></select>
+                    <small class="text-muted">Formato del ticket que se envía por WhatsApp al crear el despacho (solo entre los formatos marcados).</small>
+                </div>
               <div id="div-multa-tubo" class="form-group">
                   <label for="multa_tubo" class="col-sm-2 control-label">Multa tubo</label>
                   <div class="col-sm-10">

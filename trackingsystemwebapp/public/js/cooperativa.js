@@ -44,6 +44,7 @@ function editarCooperativa(url)
         direcciones_tiempo_real.checked = data.direcciones_tiempo_real??false;
         despacho_whatsapp.checked = data.despacho_whatsapp??false;
         setFormatosTicket(data.formatos_ticket);
+        setFormatoWhatsapp(data.formato_whatsapp);
 
 
         dia_inicial.value = data.dia_inicial;
@@ -109,6 +110,7 @@ function crearCooperativa(url)
         direcciones_tiempo_real: direcciones_tiempo_real.checked,
         despacho_whatsapp: despacho_whatsapp.checked,
         formatos_ticket: getFormatosTicket(),
+        formato_whatsapp: $('#formato_whatsapp').val(),
 
         dia_inicial: dia_inicial.value,
         hora_sync: hora_sync.value
@@ -178,6 +180,7 @@ function actualizarCooperativa(url)
         direcciones_tiempo_real: direcciones_tiempo_real.checked,
         despacho_whatsapp: despacho_whatsapp.checked,
         formatos_ticket: getFormatosTicket(),
+        formato_whatsapp: $('#formato_whatsapp').val(),
 
 
         dia_inicial: dia_inicial.value,
@@ -203,7 +206,31 @@ function setFormatosTicket(formatos) {
     $('.formato_ticket').each(function () {
         this.checked = formatos.indexOf(this.value) !== -1;
     });
+    actualizarOpcionesFormatoWhatsapp();
 }
+
+// Formato predeterminado para WhatsApp: solo se puede elegir entre los formatos marcados.
+function actualizarOpcionesFormatoWhatsapp() {
+    var select = $('#formato_whatsapp');
+    var actual = select.val();
+    var formatos = getFormatosTicket();
+    if (!formatos.length) formatos = ['1'];
+    select.empty();
+    formatos.forEach(function (f) {
+        select.append($('<option>', { value: f, text: 'Formato ' + f }));
+    });
+    select.val(formatos.indexOf(actual) !== -1 ? actual : formatos[0]);
+}
+
+function setFormatoWhatsapp(formato) {
+    actualizarOpcionesFormatoWhatsapp();
+    var select = $('#formato_whatsapp');
+    if (formato != null && select.find('option[value="' + formato + '"]').length)
+        select.val(String(formato));
+}
+
+$(document).on('change', '.formato_ticket', actualizarOpcionesFormatoWhatsapp);
+$(function () { actualizarOpcionesFormatoWhatsapp(); });
 
 function sync_bloques(dia) {
     $.ajax({
@@ -301,6 +328,7 @@ function cleanForm() {
     document.getElementById('direcciones_tiempo_real').checked = false;
     document.getElementById('despacho_whatsapp').checked = false;
     setFormatosTicket([1]);
+    setFormatoWhatsapp(1);
 
     document.getElementById('dia_inicial').value = '';
     document.getElementById('hora_sync').value = '';
