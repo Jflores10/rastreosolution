@@ -569,6 +569,11 @@
                                     <input class="form-control" autocomplete="off" autocorrect="off"
                                         name="whatsapp_warning" id="whatsapp_warning" readonly />
                                 </div>
+                                {{-- Solo visible si la cooperativa tiene más de un formato de ticket --}}
+                                <div class="form-group" id="div_formato_whatsapp" style="display:none;">
+                                    <label for="formato_whatsapp"><i class="fa fa-print"></i> Formato del ticket a enviar</label>
+                                    <select class="form-control" id="formato_whatsapp"></select>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -900,6 +905,13 @@
             $('#btn_crear_enviar').toggle(conWhatsapp);
             $('#div_whatsapp_warning').toggle(conWhatsapp);
             $('#whatsapp_warning').val($.trim($('#whatsapp_numero').val()) || 'Sin número');
+            // Selector del formato del ticket a enviar (solo si la cooperativa tiene más de uno)
+            var formatosCoop = formatosTicketCooperativa($('#cooperativa').val());
+            var selFormato = $('#formato_whatsapp').empty();
+            formatosCoop.forEach(function(f) {
+                selFormato.append($('<option>', { value: f, text: TICKET_FORMATOS[f].nombre }));
+            });
+            $('#div_formato_whatsapp').toggle(conWhatsapp && formatosCoop.length > 1);
             $('#btn_crear, #btn_crear_enviar').prop('disabled', false);
             $('#despacho_notificacion').modal('show');
         }
@@ -909,6 +921,7 @@
             var coop = $('#cooperativa').val();
             enviar = enviar === true && $('#cooperativa option:selected').data('whatsapp') == 1;
             var numeroWhatsapp = $.trim($('#whatsapp_numero').val());
+            var formatoWhatsapp = $('#formato_whatsapp').val();
             // El envío es independiente de la creación: un número inválido no impide crear el despacho,
             // solo se omite el envío y se avisa al final.
             var motivoSinEnvio = null;
@@ -984,7 +997,7 @@
                         // Cualquier error del envío solo se informa: el despacho ya quedó creado.
                         var envio;
                         try {
-                            envio = enviarTicketWhatsapp(data.despacho._id, coop, numeroWhatsapp);
+                            envio = enviarTicketWhatsapp(data.despacho._id, coop, numeroWhatsapp, formatoWhatsapp);
                         } catch (e) {
                             envio = Promise.reject(e);
                         }
@@ -1482,15 +1495,21 @@
         }
 
         // Obtiene el HTML del mismo ticket que muestra el botón Imprimir.
-        function obtenerHtmlTicket(id, coop) {
+        // formato (opcional): formato elegido en la confirmación; si no se indica, el primero de la cooperativa.
+        function obtenerHtmlTicket(id, coop, formato) {
             return new Promise(function(resolve, reject) {
                 var limite = setTimeout(function() {
                     reject(new Error('No se pudo generar el ticket del despacho.'));
                 }, 30000);
-                construirImpresion(id, crearVentanaCaptura(function(html) {
+                var destino = crearVentanaCaptura(function(html) {
                     clearTimeout(limite);
                     resolve(html);
-                }), coop);
+                });
+                var f = parseInt(formato, 10);
+                if (formatosTicketCooperativa(coop).indexOf(f) !== -1)
+                    TICKET_FORMATOS[f].imprimir(id, destino);
+                else
+                    construirImpresion(id, destino, coop);
             });
         }
 
@@ -1542,10 +1561,10 @@
         }
 
         // Genera la imagen del ticket y la envía al celular del conductor. Resuelve con el mensaje del servidor.
-        function enviarTicketWhatsapp(id, coop, numero) {
+        function enviarTicketWhatsapp(id, coop, numero, formato) {
             $('#progress').modal('show');
             return cargarHtml2canvas().then(function() {
-                return obtenerHtmlTicket(id, coop);
+                return obtenerHtmlTicket(id, coop, formato);
             }).then(function(html) {
                 $('#progress').modal('show');
                 return htmlTicketAImagen(html);
