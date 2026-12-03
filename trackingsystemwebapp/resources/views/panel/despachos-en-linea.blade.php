@@ -61,11 +61,11 @@
                             </select>
                         </div>
                         <div class="form-group">
-                            <label for="del_ruta">Ruta</label>
-                            <select class="form-control input-sm" id="del_ruta">
-                                <option value="" selected disabled>Seleccione una ruta...</option>
-                                <option value="T">Todas las rutas</option>
-                            </select>
+                            <label>Rutas</label>
+                            <label style="font-weight: normal; margin-left: 4px;"><input type="checkbox" id="del_todas_rutas" checked /> Todas</label>
+                            <span id="del_rutas_div" style="display: none;">
+                                <select multiple class="form-control input-sm" id="del_rutas" style="min-width: 220px;"></select>
+                            </span>
                         </div>
                         <div class="form-group">
                             <label>Unidades</label>
@@ -115,16 +115,27 @@
         $('#del_estado_txt').text(texto);
     }
 
-    function cargarRutas(coop, rutaGuardada) {
+    // Filtro de rutas (igual que el de unidades): "Todas" por defecto; al desmarcar se eligen las rutas
+    function cargarRutas(coop) {
         $.get(URL_RUTAS + '/' + coop + '/listar', function (data) {
-            var select = $('#del_ruta').empty()
-                .append('<option value="" selected disabled>Seleccione una ruta...</option>')
-                .append('<option value="T">Todas las rutas</option>');
+            data.sort(function (a, b) {
+                return String(a.descripcion).localeCompare(String(b.descripcion), undefined, { numeric: true, sensitivity: 'base' });
+            });
+            var select = $('#del_rutas').empty();
             for (var i = 0; i < data.length; i++)
                 select.append($('<option>', { value: data[i]._id, text: data[i].descripcion }));
-            if (rutaGuardada && select.find('option[value="' + rutaGuardada + '"]').length)
-                select.val(rutaGuardada).trigger('change');
+            select.trigger('change.select2');
+            iniciar();
         }, 'json');
+    }
+
+    // Parámetros de la consulta según el filtro de rutas; null = no hay rutas elegidas
+    function filtroRutas() {
+        var coop = $('#del_cooperativa').val();
+        if (!coop) return null;
+        if ($('#del_todas_rutas').is(':checked')) return { cooperativa: coop };
+        var rutas = $('#del_rutas').val() || [];
+        return rutas.length ? { cooperativa: coop, rutas: rutas } : null;
     }
 
     function claseMinutos(min) {
@@ -139,10 +150,10 @@
         return data ? (data.rutas || [data]) : [];
     }
 
-    // Orden ascendente por unidad (numérico: 2 antes que 10) y luego por hora de salida
+    // Orden ascendente por hora de salida (H:i); a igual hora, por unidad (numérico: 2 antes que 10)
     function compararFilas(a, b) {
-        var c = String(a.unidad).localeCompare(String(b.unidad), undefined, { numeric: true, sensitivity: 'base' });
-        return c !== 0 ? c : String(a.salida || '').localeCompare(String(b.salida || ''));
+        var c = String(a.salida || '').localeCompare(String(b.salida || ''));
+        return c !== 0 ? c : String(a.unidad).localeCompare(String(b.unidad), undefined, { numeric: true, sensitivity: 'base' });
     }
 
     // Filtro de unidades: null = todas
@@ -246,15 +257,15 @@
     }
 
     function actualizar() {
-        var ruta = $('#del_ruta').val();
-        if (!ruta || cargando) return;
+        var params = filtroRutas();
+        if (!params || cargando) return;
         if (document.hidden) { estado('En pausa (pestaña oculta)', 'pausado'); return; }
         cargando = true;
         var id = ++peticion;
+        var clave = JSON.stringify(params);
         estado('Actualizando...');
-        var params = ruta === 'T' ? { cooperativa: $('#del_cooperativa').val() } : {};
-        $.get(URL_DATOS + '/' + ruta + '/datos', params, function (data) {
-            if (id !== peticion || ruta !== $('#del_ruta').val()) return;
+        $.get(URL_DATOS + '/T/datos', params, function (data) {
+            if (id !== peticion || clave !== JSON.stringify(filtroRutas())) return;
             actualizarOpcionesUnidades(data);
             render(data);
             ultimoDato = data;
@@ -269,6 +280,13 @@
     function iniciar() {
         if (temporizador) clearInterval(temporizador);
         ultimoDato = null;
+        peticion++;            // descarta respuestas de un filtro anterior
+        cargando = false;
+        if (!filtroRutas()) {
+            $('#del_wrap').html('<div style="padding: 15px; color: #777;">Seleccione una o más rutas para ver los despachos del día.</div>');
+            estado('Seleccione una ruta', 'pausado');
+            return;
+        }
         $('#del_wrap').html('<div style="padding: 15px; color: #777;">Cargando...</div>');
         actualizar();
         temporizador = setInterval(actualizar, INTERVALO_MS);
@@ -277,12 +295,14 @@
     $('#del_cooperativa').on('change', function () {
         localStorage.setItem('del_cooperativa', this.value);
         $('#del_unidades').empty().trigger('change.select2');
-        cargarRutas(this.value, localStorage.getItem('del_ruta'));
+        cargarRutas(this.value);
     });
-    $('#del_ruta').on('change', function () {
-        localStorage.setItem('del_ruta', this.value);
+    $('#del_rutas').select2({ width: '260px', placeholder: 'Seleccione rutas...' });
+    $('#del_todas_rutas').on('change', function () {
+        $('#del_rutas_div').toggle(!this.checked);
         iniciar();
     });
+    $('#del_rutas').on('change', iniciar);
     $('#del_culminados').on('change', rerender);
     // Filtro de unidades: por defecto "Todas"; al desmarcar se eligen las unidades a mostrar
     $('#del_unidades').select2({ width: '260px', placeholder: 'Seleccione unidades...' });

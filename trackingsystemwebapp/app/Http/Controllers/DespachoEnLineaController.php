@@ -54,8 +54,15 @@ class DespachoEnLineaController extends Controller
                 return response()->json(['error' => true, 'message' => 'Sin permisos.'], 403);
 
             $bloques = [];
-            $rutas = Ruta::orderBy('descripcion')->where('cooperativa_id', $cooperativa)
-                ->where('tipo_ruta', '!=', 'H')->where('estado', 'A')->get();
+            $query = Ruta::orderBy('descripcion')->where('cooperativa_id', $cooperativa)
+                ->where('tipo_ruta', '!=', 'H')->where('estado', 'A');
+            // Rutas elegidas en el filtro (sin "rutas" = todas)
+            $seleccion = array_filter((array) request()->input('rutas', []));
+            if (count($seleccion) > 0)
+                $query->whereIn('_id', array_values($seleccion));
+            $rutas = $query->get()->sort(function ($a, $b) {
+                return strnatcasecmp((string) $a->descripcion, (string) $b->descripcion);
+            });
             foreach ($rutas as $objRuta)
                 $bloques[] = $servicio->datosRuta($objRuta, $unidades);
             return response()->json(['rutas' => $bloques, 'actualizado' => date('H:i:s')]);
