@@ -7,7 +7,7 @@
     /* Ocultar el reloj del encabezado (layout) en esta pantalla */
     #reloj { display: none !important; }
     .del-filtros .form-group { margin-right: 12px; }
-    .del-estado { margin-left: 10px; color: #666; font-size: 12px; }
+    .del-estado { margin-left: 10px; color: #666; font-size: 12px; font-weight: normal; }
     .del-estado .punto-vivo { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #4caf50; margin-right: 4px; }
     .del-estado.pausado .punto-vivo { background: #bbb; }
     .del-estado.error .punto-vivo { background: #e53935; }
@@ -42,7 +42,7 @@
 @section('content')
     <div class="page-title">
         <div class="title_left">
-            <h3>Despachos en línea</h3>
+            <h3>Despachos en línea <button type="button" class="btn btn-default btn-sm" id="del_actualizar" title="Actualizar ahora" style="margin: 0 0 0 8px; vertical-align: middle;"><i class="fa fa-refresh"></i></button><span class="del-estado pausado" id="del_estado" style="vertical-align: middle;"><span class="punto-vivo"></span><span id="del_estado_txt">Seleccione una ruta</span></span></h3>
         </div>
     </div>
     <div class="clearfix"></div>
@@ -76,10 +76,7 @@
                         </div>
                         <div class="form-group">
                             <label><input type="checkbox" id="del_culminados" checked /> Mostrar culminados</label>
-                        </div>
-                        <button type="button" class="btn btn-default btn-sm" id="del_actualizar" title="Actualizar ahora"><i class="fa fa-refresh"></i></button>
-                        <span class="del-estado pausado" id="del_estado"><span class="punto-vivo"></span><span id="del_estado_txt">Seleccione una ruta</span></span>
-                    </div>
+                        </div>                    </div>
                     <div class="del-leyenda" style="margin: 8px 0;">
                         <span class="atraso">+ Atraso</span><span class="adelanto">- Adelanto</span><span class="atiempo">0 A tiempo</span><span class="sinmarca">-- Sin marca</span>
                     </div>
