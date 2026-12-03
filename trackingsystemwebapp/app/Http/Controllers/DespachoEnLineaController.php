@@ -43,13 +43,27 @@ class DespachoEnLineaController extends Controller
         if (!in_array($tipo, [1, 2, 3, 4, 5]))
             return response()->json(['error' => true, 'message' => 'Sin permisos.'], 403);
 
-        $objRuta = Ruta::findOrFail($ruta);
         $user = Auth::user();
-        if ($tipo != 1 && (string) $objRuta->cooperativa_id !== (string) $user->cooperativa_id)
-            return response()->json(['error' => true, 'message' => 'Sin permisos.'], 403);
-
         // Socio / despachador especial: solo sus unidades
         $unidades = ($tipo == 4 || $tipo == 5) ? (array) ($user->unidades_pertenecientes ?? []) : null;
+
+        // "T" = todas las rutas de la cooperativa
+        if ($ruta === 'T') {
+            $cooperativa = (string) request()->input('cooperativa');
+            if ($cooperativa === '' || ($tipo != 1 && $cooperativa !== (string) $user->cooperativa_id))
+                return response()->json(['error' => true, 'message' => 'Sin permisos.'], 403);
+
+            $bloques = [];
+            $rutas = Ruta::orderBy('descripcion')->where('cooperativa_id', $cooperativa)
+                ->where('tipo_ruta', '!=', 'H')->where('estado', 'A')->get();
+            foreach ($rutas as $objRuta)
+                $bloques[] = $servicio->datosRuta($objRuta, $unidades);
+            return response()->json(['rutas' => $bloques, 'actualizado' => date('H:i:s')]);
+        }
+
+        $objRuta = Ruta::findOrFail($ruta);
+        if ($tipo != 1 && (string) $objRuta->cooperativa_id !== (string) $user->cooperativa_id)
+            return response()->json(['error' => true, 'message' => 'Sin permisos.'], 403);
 
         return response()->json($servicio->datosRuta($objRuta, $unidades));
     }

@@ -64,6 +64,7 @@ class DespachoEnLineaService
 
             $filas[] = [
                 'id' => (string) $despacho->_id,
+                'unidad_id' => $uid,
                 'unidad' => $unidad != null ? $unidad->descripcion : '-',
                 'placa' => $unidad != null ? ($unidad->placa ?? '') : '',
                 'estado' => $despacho->estado,
