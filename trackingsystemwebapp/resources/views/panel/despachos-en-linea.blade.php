@@ -75,6 +75,10 @@
                             </span>
                         </div>
                         <div class="form-group">
+                            <label>Orden</label>
+                            <button type="button" class="btn btn-default btn-sm" id="del_orden" data-orden="asc" title="Orden por hora de salida" style="margin: 0 0 0 4px;"><i class="fa fa-sort-amount-asc"></i> <span>Ascendente</span></button>
+                        </div>
+                        <div class="form-group">
                             <label><input type="checkbox" id="del_culminados" checked /> Mostrar culminados</label>
                         </div>                    </div>
                     <div class="del-leyenda" style="margin: 8px 0;">
@@ -147,10 +151,13 @@
         return data ? (data.rutas || [data]) : [];
     }
 
-    // Orden ascendente por hora de salida (H:i); a igual hora, por unidad (numérico: 2 antes que 10)
+    // Orden por hora de salida (H:i); a igual hora, por unidad (numérico: 2 antes que 10).
+    // El botón "Orden" alterna ascendente / descendente.
     function compararFilas(a, b) {
+        var signo = $('#del_orden').attr('data-orden') === 'desc' ? -1 : 1;
         var c = String(a.salida || '').localeCompare(String(b.salida || ''));
-        return c !== 0 ? c : String(a.unidad).localeCompare(String(b.unidad), undefined, { numeric: true, sensitivity: 'base' });
+        if (c === 0) c = String(a.unidad).localeCompare(String(b.unidad), undefined, { numeric: true, sensitivity: 'base' });
+        return c * signo;
     }
 
     // Filtro de unidades: null = todas
@@ -301,6 +308,13 @@
     });
     $('#del_rutas').on('change', iniciar);
     $('#del_culminados').on('change', rerender);
+    $('#del_orden').on('click', function () {
+        var desc = $(this).attr('data-orden') !== 'desc';
+        $(this).attr('data-orden', desc ? 'desc' : 'asc');
+        $(this).find('i').attr('class', desc ? 'fa fa-sort-amount-desc' : 'fa fa-sort-amount-asc');
+        $(this).find('span').text(desc ? 'Descendente' : 'Ascendente');
+        rerender();
+    });
     // Filtro de unidades: por defecto "Todas"; al desmarcar se eligen las unidades a mostrar
     $('#del_unidades').select2({ width: '260px', placeholder: 'Seleccione unidades...' });
     $('#del_todas_unidades').on('change', function () {
