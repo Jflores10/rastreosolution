@@ -558,7 +558,7 @@ Reportes
                 {
                     tabla.push('<tr>');
                     tabla.push('<td style="border: 1px solid #000000; text-align: left;">' + data[i].multas[j].unidad + '</td>');
-                    tabla.push('<td style="border: 1px solid #000000; text-align: left;">' + data[i].multas[j].conductor.split(' ')[0] +" "+ data[i].multas[j].conductor.split(' ')[1] + '</td>');
+                    tabla.push('<td style="border: 1px solid #000000; text-align: left;">' + String(data[i].multas[j].conductor || '').split(' ').slice(0, 2).join(' ') + '</td>');
                     tabla.push('<td style="border: 1px solid #000000; text-align: left;">' + data[i].multas[j].salida + '</td>');
                     tabla.push('<td style="border: 1px solid #000000; text-align: left;">' + toFloat(data[i].multas[j].multa).toFixed(2)  + '</td>');
                     tabla.push('</tr>');
@@ -616,7 +616,7 @@ Reportes
             tabla.push('<input type="button" value="Imprimir" onclick="window.print();" />');
             tabla.push('<table style="width:100%;">');
             tabla.push('<tr>');
-            tabla.push('<td>' + data.conductor.nombre + '</td>');
+            tabla.push('<td>' + (data.conductor.nombre_mostrar || data.conductor.nombre) + '</td>');
             tabla.push('<td>' + new Date(data.fecha).format('d/m/Y') + '</td>');
             tabla.push('</tr>');
             tabla.push('<tr>');

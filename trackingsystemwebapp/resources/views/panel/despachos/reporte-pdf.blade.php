@@ -74,7 +74,7 @@
                     <td class="centro">{{ $i + 1 }}</td>
                     <td>{{ $despacho->unidad == null ? 'No disponible' : $despacho->unidad->descripcion }}</td>
                     <td>{{ $despacho->ruta == null ? 'No disponible' : $despacho->ruta->descripcion }}</td>
-                    <td>{{ $despacho->conductor == null ? 'No disponible' : $despacho->conductor->nombre }}</td>
+                    <td>{{ $despacho->conductor == null ? 'No disponible' : $despacho->conductor->nombre_mostrar }}</td>
                     <td>{{ $despacho->created_at }}</td>
                     <td>{{ $despacho->fecha != null ? $despacho->fecha->copy()->addHours(5) : '' }}</td>
                     <td>{{ $despacho->creador != null ? $despacho->creador->name : '' }}</td>

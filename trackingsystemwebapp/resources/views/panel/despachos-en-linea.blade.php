@@ -22,7 +22,6 @@
     .del-tabla .fija { position: sticky; left: 0; z-index: 1; background: #fafafa; border-right: 2px solid #999; text-align: left; }
     .del-tabla thead th.fija { z-index: 3; background: #e6e6e6; }
     .del-tabla .unidad { font-weight: bold; font-size: 12px; }
-    .del-tabla .placa { color: #666; margin-left: 4px; }
     .del-tabla .estado { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
     .del-tabla .estado.P { background: #4caf50; }
     .del-tabla .estado.C { background: #9e9e9e; }
@@ -133,7 +132,7 @@
         var verCulminados = $('#del_culminados').is(':checked');
         var h = [];
         h.push('<table class="del-tabla"><thead><tr>');
-        h.push('<th class="fija" rowspan="2">Unidad</th><th rowspan="2">Salida</th>');
+        h.push('<th class="fija" rowspan="2">Unidad</th>');
         data.puntos.forEach(function (p) { h.push('<th colspan="2" style="border-left:2px solid #999;">' + esc(p) + '</th>'); });
         h.push('<th colspan="2" style="border-left:2px solid #999;">Total min.</th></tr><tr class="sub">');
         data.puntos.forEach(function () { h.push('<th style="border-left:2px solid #999;">Reloj / Marca</th><th>AT/AD</th>'); });
@@ -147,8 +146,7 @@
             var at = 0, ad = 0;
             h.push('<tr class="' + (f.estado === 'C' ? 'culminado' : '') + '">');
             h.push('<td class="fija"><span class="estado ' + esc(f.estado) + '" title="' + (f.estado === 'C' ? 'Culminado' : 'En curso') + '"></span>' +
-                '<span class="unidad">' + esc(f.unidad) + '</span><span class="placa">' + esc(f.placa) + '</span></td>');
-            h.push('<td>' + esc(f.salida) + '</td>');
+                '<span class="unidad">' + esc(f.unidad) + '</span></td>');
             f.puntos.forEach(function (p, i) {
                 var cm = claseMinutos(p.min);
                 if (p.min > 0) at += p.min; else if (p.min < 0) ad += -p.min;
@@ -159,14 +157,14 @@
             h.push('<td class="total">' + at + '</td><td class="total" style="border-left:0;">' + ad + '</td></tr>');
         });
         if (!visibles)
-            h.push('<tr><td class="fija" colspan="' + (data.puntos.length * 2 + 4) + '">No hay despachos para hoy en esta ruta.</td></tr>');
+            h.push('<tr><td class="fija" colspan="' + (data.puntos.length * 2 + 3) + '">No hay despachos para hoy en esta ruta.</td></tr>');
         h.push('</tbody></table>');
 
         var wrap = $('#del_wrap');
         var scrollTop = wrap.scrollTop(), scrollLeft = wrap.scrollLeft();
         wrap.html(h.join(''));
         // La segunda fila del encabezado queda fija justo debajo de la primera
-        // (se mide una celda de una sola fila: "Unidad"/"Salida" ocupan las dos filas y darían un alto mayor)
+        // (se mide una celda de una sola fila: "Unidad" ocupa las dos filas y daría un alto mayor)
         var alto = wrap.find('thead tr:first-child th:not([rowspan])').first().outerHeight();
         wrap.find('thead tr.sub th').css('top', (alto - 1) + 'px');
         wrap.scrollTop(scrollTop).scrollLeft(scrollLeft);

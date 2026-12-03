@@ -217,6 +217,17 @@
                                     <span><strong>{{ $errors->first('unidades') }}</strong></span>
                                 @endif
                             </div>
+                            <div class="form-group" style="margin-left:15px;">
+                                <label for="rutas_search">Rutas</label>
+                                <div class="checkbox">
+                                    <label><input type="checkbox" id="seleccionar_rutas" /> Todas</label>
+                                </div>
+                                <div id="rutas_div" style="min-width:220px;">
+                                    <select multiple name="rutas[]" id="rutas_search" class="form-control select2"
+                                        data-placeholder="Rutas">
+                                    </select>
+                                </div>
+                            </div>
                             <div class="form-group">
 
                             </div>
@@ -299,7 +310,7 @@
                                             </td>
                                             <td>{{ $despacho->ruta == null ? 'No disponible' : $despacho->ruta->descripcion }}
                                             </td>
-                                            <td>{{ $despacho->conductor == null ? 'No disponible' : $despacho->conductor->nombre }}
+                                            <td>{{ $despacho->conductor == null ? 'No disponible' : $despacho->conductor->nombre_mostrar }}
                                             </td>
                                             <td>{{ $despacho->created_at }}</td>
                                             <td>{{ $despacho->fecha->addHours(5) }}</td>
@@ -657,6 +668,37 @@
 
             $('#unidades_search').select2({
                 width: '100%',
+            });
+
+            $('#rutas_search').select2({
+                width: '100%',
+            });
+        });
+
+        // Filtro de rutas: "Todas" = sin filtro (no se envía ninguna ruta).
+        function cargarRutasSearch(coop) {
+            $.get('{{ url('/despachos') }}' + '/' + coop + '/rutas', function(data) {
+                var select = $('#rutas_search').empty();
+                for (var i = 0; i < data.length; i++)
+                    select.append($('<option>', { value: data[i]._id, text: data[i].descripcion }));
+                var elegidas = {!! json_encode(array_values(isset($rutas_search) ? (array) $rutas_search : [])) !!};
+                if (elegidas.length && coop === '{{ isset($cooperativa_search) ? $cooperativa_search : '' }}') {
+                    select.val(elegidas);
+                    $('#seleccionar_rutas').prop('checked', false);
+                    $('#rutas_div').show();
+                }
+                select.trigger('change');
+            }, 'json');
+        }
+
+        $(function() {
+            $('#cooperativa_search').on('change', function() {
+                if ($(this).val()) cargarRutasSearch($(this).val());
+            });
+            $('#seleccionar_rutas').on('click', function() {
+                var todas = $(this).is(':checked');
+                if (todas) $('#rutas_search').val(null).trigger('change');
+                $('#rutas_div').toggle(!todas);
             });
         });
 
@@ -1272,7 +1314,7 @@
                 if (data.unidad.cooperativa_id != '5cc725bc2243df3e4d365362' &&
                     data.unidad.cooperativa_id != '5e0778022243df6cb03a0943' &&
                     data.unidad.cooperativa_id != '5ac3032b2243df3f4d02f243') // RAMOVAL 10AGOSTO           
-                    tabla.push('<td  colspan="2">' + data.conductor.nombre + '</td>');
+                    tabla.push('<td  colspan="2">' + (data.conductor.nombre_mostrar || data.conductor.nombre) + '</td>');
                 tabla.push('<td>' + data.contador_inicial + '/' + data.contador_final + '</td>');
 
                 tabla.push('</tr>');

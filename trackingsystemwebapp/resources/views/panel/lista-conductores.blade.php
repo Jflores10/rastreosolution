@@ -76,6 +76,7 @@ Conductores
                         <th></th>
                         <th>Cédula</th>
                         <th>Nombre</th>
+                        <th>Código</th>
                         @if(!isset($id_cooperativa))
                            <th>Cooperativa</th>
                         @endif
@@ -89,6 +90,7 @@ Conductores
                             <td><button onclick="editarConductor('{{ url('/conductores/' . $conductor->_id) }}','{{$tipo_usuario_valor}}');" data-toggle="modal" data-target="#form" class="btn btn-primary"><i class="fa fa-edit"></i></button></td>
                             <td>{{ $conductor->cedula }}</td>
                             <td>{{ $conductor->nombre }}</td>
+                            <td>{{ $conductor->codigo }}</td>
                             @if(!isset($id_cooperativa))
                                 <td>{{ ($conductor->cooperativa!=null)?$conductor->cooperativa->descripcion:""}}</td>
                             @endif
@@ -131,6 +133,12 @@ Conductores
                             <label for="nombre">Nombre</label>
                             <input name="nombre" id="nombre" class="form-control" type="text" />
                             <span class="help-block" id="span_nombre"></span>
+                        </div>
+                        <div id="div-codigo" class="form-group">
+                            <label for="codigo">Código Conductor</label>
+                            <input name="codigo" id="codigo" class="form-control" type="text" maxlength="20" placeholder="(Opcional, sin espacios)"
+                                onkeydown="if (event.key === ' ') event.preventDefault();" oninput="this.value = this.value.replace(/\s+/g, '');" />
+                            <span class="help-block" id="span_codigo"></span>
                         </div>
                         @if(isset($cooperativas))
                         <div class="form-group" id="div-cooperativa" {{ ($cooperativas->count() == 1)?'style=display:none;':'' }}>

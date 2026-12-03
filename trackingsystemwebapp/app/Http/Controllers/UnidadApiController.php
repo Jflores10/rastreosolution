@@ -55,7 +55,7 @@ class UnidadApiController extends Controller
 					$ruta_fecha=$ruta_actual->fecha;
 					date_add($ruta_fecha, date_interval_create_from_date_string('5 hours'));
 					$ruta_fecha=$ruta_fecha->format('H:i');
-					$ruta_conductor=$ruta_actual->conductor->nombre;
+					$ruta_conductor=$ruta_actual->conductor->nombre_mostrar;
 				}
 				array_push($rutaunidad,["unidad_id"=>$unidad["_id"],"ruta_actual"=>$ruta,"ruta_fecha"=>$ruta_fecha,"ruta_conductor"=>$ruta_conductor]);
 			}
@@ -171,7 +171,7 @@ class UnidadApiController extends Controller
                 $ruta_fecha = $ruta_actual->fecha;
                 date_add($ruta_fecha, date_interval_create_from_date_string('5 hours'));
                 $ruta_fecha = $ruta_fecha->format('H:i');
-                $ruta_conductor = $ruta_actual->conductor->nombre;
+                $ruta_conductor = $ruta_actual->conductor->nombre_mostrar;
             }
             $rutaunidad[] = array(
                 'unidad_id' => $unidad['_id'],

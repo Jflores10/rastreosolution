@@ -184,6 +184,12 @@
     .dashboard-home-wrap .home-version-toolbar + .row > [class*="col-"] {
         padding-top: 0px !important;
     }
+    /* Select2 de cooperativa con la misma altura que los demás campos */
+    #div-cooperativa .select2-container .select2-selection--single { height: 34px; border-color: #ccc; }
+    #div-cooperativa .select2-container .select2-selection--single .select2-selection__rendered { line-height: 32px; padding-left: 12px; }
+    #div-cooperativa .select2-container .select2-selection--single .select2-selection__arrow { height: 32px; }
+    /* Buscadores de rutas en el panel lateral: compactos */
+    .rutas-panel { margin-bottom: 6px; }
     .dashboard-home-wrap #div-cooperativa.form-group,
     .dashboard-home-wrap .col-lg-3 .form-group:first-child {
         margin-top: 0 !important;
@@ -229,6 +235,53 @@
 .estado-dia-off { background: #FFDDB3; }
 .estado-dia-odo { background: #D9CCEC; }
     
+/* === Controles del mapa: desplegables "Opciones" y tipo de mapa, y zoom === */
+.map-ctrl { margin: 10px; display: flex; gap: 6px; align-items: flex-start; font-family: Roboto, Arial, sans-serif; }
+.map-dd { position: relative; }
+.map-dd-btn {
+    background: #fff; border: 1px solid #dadce0; border-radius: 8px; padding: 0; width: 34px; height: 34px; text-align: center;
+    font-size: 15px; font-weight: 600; color: #202124; cursor: pointer; white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+}
+.map-dd-btn:hover { background: #f1f3f4; }
+.map-dd.abierto .map-dd-btn { background: #e8f0fe; border-color: #1a73e8; }
+.map-dd-panel {
+    display: none; position: absolute; top: 100%; right: 0; margin-top: 4px; min-width: 0;
+    background: #fff; border-radius: 8px; padding: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); z-index: 5;
+}
+.map-dd.abierto .map-dd-panel { display: block; }
+.map-dd-item { display: block; padding: 6px 10px; border-radius: 6px; color: #202124 !important; font-size: 13px; white-space: nowrap; text-decoration: none !important; }
+.map-dd-item:hover { background: #f1f3f4; }
+.map-dd-item.activo { background: #e8f0fe; color: #1a73e8 !important; font-weight: 600; }
+/* Dentro del desplegable, tráfico y POI se muestran como lista (también en celular) */
+#panel_opciones > div { margin: 0 !important; }
+#panel_opciones #poi-bar {
+    position: static !important; transform: none !important; box-shadow: none !important;
+    background: transparent !important; padding: 4px 0 0 !important; gap: 3px !important; flex-direction: column;
+}
+#panel_opciones #poi-bar[style*="display: none"], #panel_opciones #poi-bar[style*="display:none"] { display: none !important; }
+#panel_opciones .poi-btn { width: auto !important; height: auto !important; padding: 3px 8px !important; font-size: 12px !important; border-radius: 6px !important; display: block !important; }
+#panel_opciones .poi-btn::after { content: none !important; }
+#panel_opciones #trafficText { display: inline !important; }
+/* Botón de tráfico compacto, alineado con los demás */
+#panel_opciones > div:first-child > div > div { padding: 3px 8px !important; border-radius: 6px !important; box-shadow: none !important; font-size: 12px !important; border-width: 1px !important; transform: none !important; }
+#panel_opciones #trafficIcon { font-size: 12px !important; display: inline !important; }
+#panel_opciones #trafficIcon svg { width: 14px; height: 14px; vertical-align: middle; }
+
+/* Muñeco de Street View más pequeño */
+#map .gm-svpc { transform: scale(0.7); transform-origin: right bottom; }
+
+.map-zoom {
+    margin: 10px; display: flex; flex-direction: column; background: #fff; border-radius: 6px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.25); overflow: hidden;
+}
+.map-zoom button {
+    width: 28px; height: 28px; border: 0; border-bottom: 1px solid #e0e0e0; background: #fff;
+    font-size: 16px; font-weight: bold; color: #333; cursor: pointer; line-height: 1; padding: 0;
+}
+.map-zoom button:last-child { border-bottom: 0; }
+.map-zoom button:hover { background: #f1f3f4; }
+
 #poi-bar {
     position: absolute;
     top: 180px;
@@ -448,9 +501,6 @@ Dashboard
   <div class="col-md-12" style="padding-left:8px;padding-right:8px;">
     <div class="x_panel" style="padding:4px 8px;">
       <div class="x_content" style="padding:0;margin-top:0;">
-        <div class="home-version-toolbar">
-          <a href="{{ url('/home') }}" class="btn btn-default btn-xs home-version-switch pull-right" title="Ir a la versión anterior del dashboard">Ver. anterior</a>
-        </div>
         <div class="row" style="margin:0;">
           
           <!-- Panel lateral (buscador y lista de unidades) -->
@@ -458,10 +508,9 @@ Dashboard
             <form name="form_coop" method="GET" action="{{ url('/homeUniCoop2') }}" id="form_coop">
               {{ csrf_field() }}
               <div class="form-group" id="div-cooperativa">
-                <label>Cooperativa</label>
-                <select class="form-control" name="cooperativa" id="cooperativa" onchange="this.form.submit();">
+                <select class="form-control" name="cooperativa" id="cooperativa">
                   @if(Auth::user()->tipo_usuario->valor==1)
-                    <option value="" disabled selected hidden>Seleccione...</option>
+                    <option value="" disabled selected hidden>Cooperativa...</option>
                   @endif
                   @foreach ($cooperativas as $cooperativa)
                     <option data-bloques="{{ json_encode($cooperativa->pto_bloques)}}" data-trafico="{{ json_encode($cooperativa->trafico)}}" value="{{ $cooperativa->_id }}">
@@ -501,6 +550,27 @@ Dashboard
               @endif
             </div>
 
+            <!-- Buscadores de rutas (en el panel lateral, debajo de "Cantidad") -->
+            <div class="form-group rutas-panel">
+              <select class="form-control select2" multiple data-placeholder="Rutas en Despachos" name="ruta" id="ruta">
+                @if (isset($rutas))
+                  @foreach ($rutas as $ruta)
+                    <option value="{{ $ruta->_id }}">{{ $ruta->descripcion }}</option>
+                  @endforeach
+                @endif
+              </select>
+            </div>
+            <div class="form-group rutas-panel">
+              <select class="form-control select2" multiple data-placeholder="Rutas General" name="ruta_general" id="ruta_general">
+                @if (isset($rutas))
+                  @foreach ($rutas as $ruta)
+                    <option value="{{ $ruta->_id }}">{{ $ruta->descripcion }}</option>
+                  @endforeach
+                @endif
+              </select>
+            </div>
+
+
             <div id="div-mensaje" class="mt-2"></div>
 
             <div id="div-unidad" style="height:56vh; overflow-y:auto; margin-top:10px;">
@@ -509,27 +579,9 @@ Dashboard
           </div>
 
           <!-- Panel principal (mapa) -->
-          <div class="col-lg-9 col-md-8 col-sm-12" style="padding:20px;">
+          <div class="col-lg-9 col-md-8 col-sm-12" style="padding:8px 10px;">
             <div class="row" style="margin-bottom:5px;">
-              <div class="col-md-3">
-                <select class="form-control select2" multiple data-placeholder="Rutas en Despachos" name="ruta" id="ruta">
-                  @if (isset($rutas))
-                    @foreach ($rutas as $ruta)
-                      <option value="{{ $ruta->_id }}">{{ $ruta->descripcion }}</option>
-                    @endforeach
-                  @endif
-                </select>
-              </div>
-              <div class="col-md-3">
-                <select class="form-control select2" multiple data-placeholder="Rutas General" name="ruta_general" id="ruta_general">
-                  @if (isset($rutas))
-                    @foreach ($rutas as $ruta)
-                      <option value="{{ $ruta->_id }}">{{ $ruta->descripcion }}</option>
-                    @endforeach
-                  @endif
-                </select>
-              </div>
-              <div class="col-md-6 text-right">
+              <div class="col-md-12 text-right">
                 <div class="btn-group " role="group" >
                     <button class="btn btn-info" type="button" onclick="$('#progress').modal('show');playClick();"><i class="fa fa-play"></i></button>
                     <button class="btn btn-info" type="button" onclick="pauseClick();"><i class="fa fa-pause"></i></button>
@@ -551,11 +603,32 @@ Dashboard
                 <button class="poi-btn" data-type="hospital" data-icon="🏥">🏥 Hospitales</button>
             </div>
 
-            <div id="map" style="width:100%; height:calc(93vh - 184px); border:1px solid #ccc; position:relative; z-index:1;"></div>
+            <!-- Controles del mapa (se insertan en el mapa desde initMap) -->
+            <div id="map-ctrl-derecha" class="map-ctrl" style="display:none;">
+                <div class="map-dd" id="dd_opciones" style="display:none;">
+                    <button type="button" class="map-dd-btn" title="Opciones"><i class="fa fa-sliders"></i></button>
+                    <div class="map-dd-panel" id="panel_opciones"></div>
+                </div>
+                <div class="map-dd" id="dd_tipo_mapa">
+                    <button type="button" class="map-dd-btn" id="btn_tipo_mapa" title="Tipo de mapa"><i class="fa fa-map"></i></button>
+                    <div class="map-dd-panel">
+                        <a href="#" class="map-dd-item" data-tipo="roadmap">Mapa</a>
+                        <a href="#" class="map-dd-item" data-tipo="satellite">Satélite</a>
+                        <a href="#" class="map-dd-item" data-tipo="OSM">OpenStreetMap</a>
+                    </div>
+                </div>
+                <button type="button" class="map-dd-btn" id="btn_pantalla_completa" title="Pantalla completa"><i class="fa fa-expand"></i></button>
+            </div>
+            <div id="map-ctrl-zoom" class="map-zoom" style="display:none;">
+                <button type="button" id="zoom_mas" title="Acercar">+</button>
+                <button type="button" id="zoom_menos" title="Alejar">&minus;</button>
+            </div>
+
+            <div id="map" style="width:100%; height:calc(100vh - 140px); border:1px solid #ccc; position:relative; z-index:1;"></div>
 
             <!-- OVERLAY -->
             <div id="map-overlay" 
-                style="position:absolute; top:0; left:0; width:100%; height:calc(100vh - 180px); pointer-events:none; z-index:9999;">
+                style="position:absolute; top:0; left:0; width:100%; height:calc(100vh - 85px); pointer-events:none; z-index:9999;">
 
             <label id="lbl_hora_mapa" 
                 style="position:absolute; top:70px; right:10px; font-size:13px; 
@@ -2830,6 +2903,17 @@ function iniciarVerificadorNoEnviaTrama() {
 
     $(document).ready(function() {
         iniciarVerificadorNoEnviaTrama();
+        // Cooperativa: select2 con buscador (útil cuando la lista es extensa)
+        $('#cooperativa').select2({
+            width: '100%',
+            placeholder: 'Cooperativa...',
+            language: { noResults: function () { return 'Sin resultados'; } }
+        });
+        // Solo la elección del usuario envía el formulario. Va como handler de jQuery (y no como
+        // onchange en el HTML) para que el refresco interno 'change.select2' no lo dispare:
+        // un onchange en línea se ejecuta con cualquier trigger y recargaba la página en bucle.
+        $('#cooperativa').on('change', function () { this.form.submit(); });
+
         $('#ruta_general').select2({
             width: '100%',
         });
@@ -3707,8 +3791,12 @@ $("#velocimetro").myfunc({divFact:10});
             center: guayaquil,
             scrollwheel: true,
             zoom: 13,
-            mapTypeId: google.maps.MapTypeId.ROADMAP, 
-            mapTypeControl: true,
+            mapTypeId: google.maps.MapTypeId.ROADMAP,
+            // Tipo de mapa y zoom se manejan con controles propios (ver configurarControlesMapa)
+            mapTypeControl: false,
+            zoomControl: false,
+            cameraControl: false,
+            fullscreenControl: false,
             streetViewControl: true
         });
         map.setMapTypeId("OSM");
@@ -3823,8 +3911,9 @@ $("#velocimetro").myfunc({divFact:10});
         };
 
         trafficControlDiv.appendChild(trafficButton);
-        map.controls[google.maps.ControlPosition.TOP_RIGHT].push(trafficControlDiv);
         window.trafficControlDiv = trafficControlDiv;
+        // Tráfico y POI van dentro del desplegable "Opciones"
+        configurarControlesMapa(trafficControlDiv);
 
 
       // === Buscador de direcciones ===
@@ -3895,6 +3984,7 @@ $("#velocimetro").myfunc({divFact:10});
         // === Configuración según tipo de usuario ===
         @if(isset($id_coop))
             document.getElementById('cooperativa').value = '{{$id_coop}}';
+            $('#cooperativa').trigger('change.select2'); // refleja la selección en el select2
             //conectarSSE('{{$id_coop}}');
             setUnidadesOnMap('{{$id_coop}}', true);
 
@@ -4016,24 +4106,104 @@ $("#velocimetro").myfunc({divFact:10});
 
     }
 
+    // === Controles propios del mapa ===
+    // - Desplegable "Opciones": botón de tráfico + Policía, Bomberos, Gasolineras, Hospitales.
+    // - Desplegable de tipo de mapa: Mapa, Satélite, Híbrido, OpenStreetMap.
+    // - Zoom (+ / − / norte) en lugar del control de cámara de Google.
+    var NOMBRES_TIPO_MAPA = { roadmap: 'Mapa', satellite: 'Satélite', OSM: 'OpenStreetMap' };
+
+    function configurarControlesMapa(trafficControlDiv) {
+        var panel = document.getElementById('panel_opciones');
+        trafficControlDiv.style.display = 'none';
+        panel.appendChild(trafficControlDiv);
+        panel.appendChild(document.getElementById('poi-bar'));
+
+        var derecha = document.getElementById('map-ctrl-derecha');
+        derecha.style.display = '';
+        map.controls[google.maps.ControlPosition.TOP_RIGHT].push(derecha);
+
+        var zoom = document.getElementById('map-ctrl-zoom');
+        zoom.style.display = '';
+        map.controls[google.maps.ControlPosition.LEFT_TOP].push(zoom);
+
+        // Abrir/cerrar desplegables (solo uno abierto a la vez; clic fuera los cierra)
+        $(derecha).on('click', '.map-dd-btn', function (e) {
+            e.stopPropagation();
+            var dd = $(this).closest('.map-dd');
+            var abrir = !dd.hasClass('abierto');
+            $(derecha).find('.map-dd').removeClass('abierto');
+            dd.toggleClass('abierto', abrir);
+        });
+        $(derecha).on('click', '.map-dd-panel', function (e) { e.stopPropagation(); });
+        $(document).on('click', function () { $(derecha).find('.map-dd').removeClass('abierto'); });
+        map.addListener('click', function () { $(derecha).find('.map-dd').removeClass('abierto'); });
+
+        // Tipo de mapa
+        $(derecha).on('click', '.map-dd-item', function (e) {
+            e.preventDefault();
+            map.setMapTypeId($(this).data('tipo'));
+            $(this).closest('.map-dd').removeClass('abierto');
+        });
+        function marcarTipoMapa() {
+            var tipo = map.getMapTypeId();
+            $('#btn_tipo_mapa').attr('title', 'Tipo de mapa: ' + (NOMBRES_TIPO_MAPA[tipo] || 'Mapa'));
+            $(derecha).find('.map-dd-item').each(function () {
+                $(this).toggleClass('activo', $(this).data('tipo') === tipo);
+            });
+        }
+        map.addListener('maptypeid_changed', marcarTipoMapa);
+        marcarTipoMapa();
+
+        // Zoom
+        $('#zoom_mas').on('click', function () { map.setZoom(map.getZoom() + 1); });
+        $('#zoom_menos').on('click', function () { map.setZoom(map.getZoom() - 1); });
+
+        // Pantalla completa del mapa (los controles propios van dentro del mapa, así que siguen visibles)
+        var contenedorMapa = document.getElementById('map');
+        $('#btn_pantalla_completa').on('click', function () {
+            var activo = document.fullscreenElement || document.webkitFullscreenElement;
+            if (activo) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+            else (contenedorMapa.requestFullscreen || contenedorMapa.webkitRequestFullscreen).call(contenedorMapa);
+        });
+        $(document).on('fullscreenchange webkitfullscreenchange', function () {
+            var activo = !!(document.fullscreenElement || document.webkitFullscreenElement);
+            $('#btn_pantalla_completa').attr('title', activo ? 'Salir de pantalla completa' : 'Pantalla completa')
+                .find('i').toggleClass('fa-expand', !activo).toggleClass('fa-compress', activo);
+        });
+    }
+
+    // "Opciones" solo se muestra si tiene algo que desplegar (tráfico o POI habilitados)
+    function actualizarDesplegableOpciones() {
+        var traficoVisible = window.trafficControlDiv && window.trafficControlDiv.style.display !== 'none';
+        var poiVisible = document.getElementById('poi-bar').style.display !== 'none';
+        var dd = document.getElementById('dd_opciones');
+        if (!dd) return;
+        dd.style.display = (traficoVisible || poiVisible) ? '' : 'none';
+        if (dd.style.display === 'none') dd.classList.remove('abierto');
+    }
+
     function mostrarBotonTrafico() {
         if (window.trafficControlDiv) {
             window.trafficControlDiv.style.display = "block";
         }
+        actualizarDesplegableOpciones();
     }
 
     function ocultarBotonTrafico() {
         if (window.trafficControlDiv) {
             window.trafficControlDiv.style.display = "none";
         }
+        actualizarDesplegableOpciones();
     }
 
     function mostrarPoiBar() {
         document.getElementById("poi-bar").style.display = "flex";
+        actualizarDesplegableOpciones();
     }
 
     function ocultarPoiBar() {
         document.getElementById("poi-bar").style.display = "none";
+        actualizarDesplegableOpciones();
     }
 
     function ver_direccion(lat, lon, label, li){

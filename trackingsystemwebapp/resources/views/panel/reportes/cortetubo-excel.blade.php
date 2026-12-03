@@ -20,7 +20,7 @@
             @forelse ($recorridos as $recorrido)
                 <tr>
                 <td>{{$recorrido->despacho->unidad->descripcion }}</td>
-                <td>{{$recorrido->despacho->conductor->nombre }}</td>
+                <td>{{$recorrido->despacho->conductor->nombre_mostrar }}</td>
                 <td>{{ (new Carbon\Carbon($recorrido->despacho->fecha->format('Y-m-d H:i:s')))->addHours(5) }}</td>
                 <td>{{$recorrido->despacho->ruta->descripcion }}</td>
                 <td>{{$recorrido->Ubicacion }}</td>

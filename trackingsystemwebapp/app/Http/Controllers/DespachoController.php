@@ -410,7 +410,8 @@ class DespachoController extends Controller
             'hasta' => 'required|date',
             'tipo' => 'required|size:1',
             'cooperativa' => 'required|exists:cooperativas,_id',
-            'unidades' => 'required|array'
+            'unidades' => 'required|array',
+            'rutas' => 'nullable|array'
         ]);
         $desde = new Carbon($request->input('desde') . ' 00:00:00');
         $desde1=new Carbon($request->input('desde') . ' 00:00:00');;
@@ -431,14 +432,15 @@ class DespachoController extends Controller
                 'asc'
             )->where('_id', $user->cooperativa_id)->get();
         $despachos = $this->consultaBusquedaDespachos($request->input('unidades'), $desde, $hasta, $tipo,
-            $request->input('errorAtm'));
+            $request->input('errorAtm'), $request->input('rutas'));
 
         $despachos = $despachos->paginate(60);
         $despachos->setPath($request->fullUrl());
         return view('panel.despachos', [
             'cooperativas' => $cooperativas, 'despachos' => $despachos,
             'tipo' => $tipo, 'desde' => $desde1, 'hasta' => $hasta1, 'cooperativa_search' => $request->input('cooperativa'),
-            'unidades_search' => $request->input('unidades'), 'filtro_fecha' => $request->input('filtro_fecha')
+            'unidades_search' => $request->input('unidades'), 'filtro_fecha' => $request->input('filtro_fecha'),
+            'rutas_search' => (array) $request->input('rutas', [])
         ]);
     }
 
@@ -446,12 +448,20 @@ class DespachoController extends Controller
      * Consulta de la búsqueda de despachos (tabla de la pestaña y su reporte PDF).
      * $tipo: L = En Curso, F = Culminados, C = Cancelados. $desde/$hasta ya en UTC.
      */
-    private function consultaBusquedaDespachos($unidades, $desde, $hasta, $tipo, $errorAtm)
+    private function consultaBusquedaDespachos($unidades, $desde, $hasta, $tipo, $errorAtm, $rutas = null)
     {
         $despachos = Despacho::orderBy('fecha', 'desc')->whereIn(
             'unidad_id',
             $unidades
         )->where('fecha', '>=', $desde)->where('fecha', '<=', $hasta);
+
+        // Filtro de rutas (vacío = todas). Una ruta padre incluye también los despachos de sus rutas hijas.
+        $rutas = array_values(array_filter(array_map('strval', (array) $rutas)));
+        if (count($rutas)) {
+            $hijas = Ruta::whereIn('ruta_padre', $rutas)->pluck('_id')
+                ->map(function ($id) { return (string) $id; })->all();
+            $despachos->whereIn('ruta_id', array_values(array_unique(array_merge($rutas, $hijas))));
+        }
         if ($tipo === 'L')
             $despachos->where('estado', 'P');
         else {
@@ -480,7 +490,8 @@ class DespachoController extends Controller
             'hasta' => 'required|date',
             'tipo' => 'required|in:L,F,C',
             'cooperativa' => 'required|exists:cooperativas,_id',
-            'unidades' => 'nullable|array'
+            'unidades' => 'nullable|array',
+            'rutas' => 'nullable|array'
         ]);
         set_time_limit(0);
         ini_set('memory_limit', '1024M');
@@ -507,7 +518,8 @@ class DespachoController extends Controller
         date_sub($hasta, date_interval_create_from_date_string('5 hours'));
         $tipo = $request->input('tipo');
 
-        $despachos = $this->consultaBusquedaDespachos($unidades, $desde, $hasta, $tipo, $request->input('errorAtm'))
+        $despachos = $this->consultaBusquedaDespachos($unidades, $desde, $hasta, $tipo, $request->input('errorAtm'),
+                $request->input('rutas'))
             ->with('unidad', 'ruta', 'conductor', 'creador', 'user_end', 'user_recalculo')
             ->get();
 
@@ -2036,7 +2048,7 @@ class DespachoController extends Controller
         $unidad = Unidad::findOrFail($despacho->unidad_id);
         $unidad->alerta_fecha_cortetubo = Carbon::now()->format('Y-m-d H:i:s');
         $unidad->alerta_cortetubo = 'Corte tubo despacho: ' . $fecha_flag->format('Y-m-d H:i:s') . ' Ruta: ' . $despacho->ruta->descripcion .
-            ' Conductor: ' . $despacho->conductor->nombre;
+            ' Conductor: ' . $despacho->conductor->nombre_mostrar;
         $unidad->save();
 
         return response()->json(['error' => false, 'despacho' => null]);
@@ -2387,7 +2399,7 @@ class DespachoController extends Controller
         array_push($to, 'management.infinity.fleets@gmail.com');
 
         $hora = 'Hora Despacho: ' . $fecha->format('Y-m-d H:i:s');
-        $conductor = 'Conductor: ' . $despacho->conductor->nombre;
+        $conductor = 'Conductor: ' . $despacho->conductor->nombre_mostrar;
         $ruta = 'Ruta: ' . $despacho->ruta->descripcion;
         $unidad = 'Unidad Disco: ' . $despacho->unidad->descripcion;
         $ubicacion = '';

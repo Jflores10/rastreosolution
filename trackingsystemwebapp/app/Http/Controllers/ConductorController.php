@@ -36,8 +36,14 @@ class ConductorController extends Controller
             'telefono' => 'nullable|max:20',
             'tipo_licencia' => 'nullable|max:20',
             'celular' => 'nullable',
-            'operadora' => 'nullable|max:5'
-        ]);
+            'operadora' => 'nullable|max:5',
+            'codigo' => ['nullable', 'max:20', 'regex:/^\S+$/']
+        ], ['codigo.regex' => 'El código del conductor no debe contener espacios.']);
+        $codigo = Conductor::normalizarCodigo($request->input('codigo'));
+        $validator->after(function ($validator) use ($codigo, $request) {
+            if (Conductor::codigoRepetido($codigo, $request->input('cooperativa_id')))
+                $validator->errors()->add('codigo', 'Ya existe otro conductor de la cooperativa con este código.');
+        });
         if ($validator->fails())
             return response()->json(['error' => true, 'messages' => $validator->errors()]);
         else
@@ -45,6 +51,7 @@ class ConductorController extends Controller
             $conductor = Conductor::create([
                 'cedula' => $request->input('cedula'),
                 'nombre' => $request->input('nombre'),
+                'codigo' => $codigo,
                 'cooperativa_id' => $request->input('cooperativa_id'),
                 'estado' =>$request->input('estado'),
                 'creador_id' => Auth::user()->_id,
@@ -78,8 +85,14 @@ class ConductorController extends Controller
             'telefono' => 'nullable|max:20',
             'tipo_licencia' => 'nullable|max:20',
             'celular' => 'nullable',
-            'operadora' => 'nullable|max:5'
-        ]);
+            'operadora' => 'nullable|max:5',
+            'codigo' => ['nullable', 'max:20', 'regex:/^\S+$/']
+        ], ['codigo.regex' => 'El código del conductor no debe contener espacios.']);
+        $codigo = Conductor::normalizarCodigo($request->input('codigo'));
+        $validator->after(function ($validator) use ($codigo, $request, $id) {
+            if (Conductor::codigoRepetido($codigo, $request->input('cooperativa_id'), $id))
+                $validator->errors()->add('codigo', 'Ya existe otro conductor de la cooperativa con este código.');
+        });
         if ($validator->fails())
             return response()->json(['error' => true, 'messages' => $validator->errors()]);
         else
@@ -87,6 +100,7 @@ class ConductorController extends Controller
             $conductor = Conductor::findOrFail($id);
             $conductor->cedula = $request->input('cedula');
             $conductor->nombre = $request->input('nombre');
+            $conductor->codigo = $codigo;
             $conductor->cooperativa_id = $request->input('cooperativa_id');
             $conductor->modificador_id = Auth::user()->_id;
             $conductor->email = $request->input('email');
@@ -130,7 +144,8 @@ class ConductorController extends Controller
         $conductores = Conductor::orderBy('nombre')->permitido($request->input('cooperativa'))->where(function ($query) use ($search) {
             if ($search != null && $search != '')
                 $query->where('nombre', 'like', "%$search%")
-                    ->orWhere('cedula', 'like', "%$search%");
+                    ->orWhere('cedula', 'like', "%$search%")
+                    ->orWhere('codigo', 'like', "%$search%");
         });
         if ($estado != 'T')
             $conductores->where('estado', $estado);

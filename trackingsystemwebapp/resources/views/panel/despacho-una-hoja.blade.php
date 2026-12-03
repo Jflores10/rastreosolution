@@ -19,7 +19,7 @@
                     <tr>
                         <td>{{ $index++ }}</td>
                         <td>{{ ($despacho->unidad == null)?'-':$despacho->unidad->descripcion }}</td>
-                        <td>{{ ($despacho->conductor == null)?'-':$despacho->conductor->nombre }}</td>
+                        <td>{{ ($despacho->conductor == null)?'-':$despacho->conductor->nombre_mostrar }}</td>
                         <td>{{ $despacho->created_at }}</td>
                         <td>{{ $despacho->salida }}</td>
                     </tr>

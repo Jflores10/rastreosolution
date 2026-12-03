@@ -82,7 +82,7 @@
                             <tr>
                                 <td>{{ $despacho->fecha->addHours(5) }}</td>
                                 @if(in_array('C', $reporte['filtros']))
-                                    <td>{{ ($despacho->conductor != null)?$despacho->conductor->nombre:'-' }}</td>
+                                    <td>{{ ($despacho->conductor != null)?$despacho->conductor->nombre_mostrar:'-' }}</td>
                                 @endif
                                 @foreach ($despacho->puntos_control as $punto_control)
                                     @if (in_array('R', $reporte['filtros']))

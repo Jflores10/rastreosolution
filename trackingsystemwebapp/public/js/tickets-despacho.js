@@ -109,7 +109,7 @@ function imprimirFormato1(id, destino) {
         tabla.push('<table style="width:100%;">');
         if (data.unidad.cooperativa_id != '63e58b552243df4233755082') { //perla pacifico
             tabla.push('<tr>');
-            tabla.push('<td>' + data.conductor.nombre + '</td>');
+            tabla.push('<td>' + (data.conductor.nombre_mostrar || data.conductor.nombre) + '</td>');
             tabla.push('<td>' + new Date(data.fecha).format('d/m/Y') + '</td>');
             tabla.push('</tr>');
         } else {
@@ -276,7 +276,7 @@ function imprimirFormato2(id, destino) {
         tabla.push('<table style="width:100%;">');
         tabla.push('<tbody>');
         tabla.push('<tr>');
-        tabla.push('<td  colspan="2">' + (data.conductor ? data.conductor.nombre : '-') + '</td>');
+        tabla.push('<td  colspan="2">' + (data.conductor ? (data.conductor.nombre_mostrar || data.conductor.nombre) : '-') + '</td>');
         if (data.anterior != null) {
             tabla.push('<td>' + data.anterior.contador_inicial + '/' + data.anterior.contador_final +
                 '</td>');
@@ -557,7 +557,7 @@ function imprimirFormato3(id, destino) {
         tabla.push('<input type="button" value="Imprimir" onclick="window.print();" />');
         tabla.push('<table style="width:100%;">');
         tabla.push('<tr>');
-        tabla.push('<td> Conductor: ' + data.conductor.nombre + '</td>');
+        tabla.push('<td> Conductor: ' + (data.conductor.nombre_mostrar || data.conductor.nombre) + '</td>');
         tabla.push('</tr>');
         tabla.push('<tr>');
         tabla.push('<td> Fecha: ' + new Date(data.fecha).format('d/m/Y') + '</td>');

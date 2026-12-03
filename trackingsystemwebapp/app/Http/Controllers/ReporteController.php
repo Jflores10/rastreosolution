@@ -567,7 +567,7 @@ class ReporteController extends Controller
                     $item["id"] = $despacho->_id;
                     $item["salida"] = $fec->format('H:i');
                     $item["unidad"] = $despacho->unidad->descripcion;
-                    $item["conductor"] = $despacho->conductor->nombre;
+                    $item["conductor"] = $despacho->conductor->nombre_mostrar;
                     $item["multa"] = (isset($despacho->multa) ? round($despacho->multa, 2) : 0.0);
 
                     array_push($array_multas, $item);

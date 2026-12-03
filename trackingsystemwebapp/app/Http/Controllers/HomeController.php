@@ -452,7 +452,7 @@ class HomeController extends Controller
                     $ruta_fecha=$ruta_actual->fecha;
                     date_add($ruta_fecha, date_interval_create_from_date_string('5 hours'));
                     $ruta_fecha=$ruta_fecha->format('H:i');
-                    $ruta_conductor=$ruta_actual->conductor->nombre;
+                    $ruta_conductor=$ruta_actual->conductor->nombre_mostrar;
                     
                     $tiempo_final=0;
                     foreach ($ruta_actual->ruta->puntos_control as $punto) {

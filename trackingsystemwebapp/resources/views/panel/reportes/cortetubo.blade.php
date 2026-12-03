@@ -109,7 +109,7 @@
                                             @forelse (Session::get('recorridos') as $recorrido)
                                                 <tr>
                                                     <td>{{$recorrido->unidad->descripcion }}</td>
-                                                    <td>{{$recorrido->conductor->nombre }}</td>
+                                                    <td>{{$recorrido->conductor->nombre_mostrar }}</td>
                                                     <td>{{ (new Carbon\Carbon($recorrido->fecha->format('Y-m-d H:i:s')))->addHours(5) }}</td>
                                                     <td>{{$recorrido->ruta->descripcion }}</td>
                                                     <td id='{{$recorrido->_id}}'><script type="text/javascript"> selectUnidad_GEOCODE("'"+{{ ($recorrido->coord_corte_tubo[0]['lat'] == null)?'0':$recorrido->coord_corte_tubo[0]['lat']}}+"'","'"+{{ ($recorrido->coord_corte_tubo[0]['lng'] == null)?'0':$recorrido->coord_corte_tubo[0]['lng'] }}+"'",'{{$recorrido->_id}}');</script></td>

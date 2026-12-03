@@ -247,7 +247,7 @@
                 if (data.unidad.cooperativa_id != '5cc725bc2243df3e4d365362' &&
                     data.unidad.cooperativa_id != '5e0778022243df6cb03a0943' &&
                     data.unidad.cooperativa_id != '5ac3032b2243df3f4d02f243') // RAMOVAL 10AGOSTO           
-                    tabla.push('<td  colspan="2">' + data.conductor.nombre + '</td>');
+                    tabla.push('<td  colspan="2">' + (data.conductor.nombre_mostrar || data.conductor.nombre) + '</td>');
                 tabla.push('<td>' + data.contador_inicial + '/' + data.contador_final + '</td>');
 
                 tabla.push('</tr>');
@@ -426,7 +426,7 @@
             for (var i = 0; i < data.despachos.length; i++)
             {
                 tabla.push('<tr>');
-                tabla.push('<td colspan="3">' + data.despachos[i].conductor.nombre + '</b></td>');
+                tabla.push('<td colspan="3">' + (data.despachos[i].conductor.nombre_mostrar || data.despachos[i].conductor.nombre) + '</b></td>');
                 tabla.push('<td colspan="2">' + data.despachos[i].contador_inicial + '/'+data.despachos[ data.despachos.length-1].contador_final+'</b></td>');
                 tabla.push('</tr>');
                 tabla.push('<tr>');
@@ -554,7 +554,7 @@
             for (var i = 0; i < data.despachos.length; i++)
             {
                 tabla.push('<tr>');
-                tabla.push('<td colspan="3">' + data.despachos[i].conductor.nombre + '</b></td>');
+                tabla.push('<td colspan="3">' + (data.despachos[i].conductor.nombre_mostrar || data.despachos[i].conductor.nombre) + '</b></td>');
                 tabla.push('<td colspan="2">' + data.despachos[i].contador_inicial + '/'+data.despachos[ data.despachos.length-1].contador_final+'</b></td>');
                 tabla.push('</tr>');
                 tabla.push('<tr>');

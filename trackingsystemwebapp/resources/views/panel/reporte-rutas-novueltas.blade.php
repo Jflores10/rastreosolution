@@ -30,7 +30,7 @@
             @if ($fec->format('Y-m-d') === $fecha)
                 <tr>
                     <td>{{ ($despacho->unidad == null)?'-':$despacho->unidad->descripcion }}</td>
-                    <td>{{ ($despacho->conductor == null)?'-':$despacho->conductor->nombre }}</td>
+                    <td>{{ ($despacho->conductor == null)?'-':$despacho->conductor->nombre_mostrar }}</td>
                     @foreach ($despacho->puntos_control as $punto_control)
                         <td>{{ $punto_control['tiempo_esperado']->toDateTime()->format('H:i') }}</td>
                         <td>{{ (isset($punto_control['marca']))?DateTime::createFromFormat('Y-m-d H:i:s', $punto_control['marca'])->format('H:i:s'):'-' }}</td>

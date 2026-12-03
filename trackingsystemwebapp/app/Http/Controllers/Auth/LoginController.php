@@ -43,6 +43,16 @@ class LoginController extends Controller
     {
         $this->middleware('guest', ['except' => 'logout']);
     }
+    /**
+     * Tras iniciar sesión se va siempre a homev2 (se ignora la URL "intended",
+     * que podía llevar al home anterior, p. ej. al entrar por "/").
+     */
+    protected function authenticated(Request $request, $user)
+    {
+        $request->session()->forget('url.intended');
+        return redirect($this->redirectTo);
+    }
+
     public function login(Request $request) {
         $this->validateLogin($request);
         if ($this->hasTooManyLoginAttempts($request)) {

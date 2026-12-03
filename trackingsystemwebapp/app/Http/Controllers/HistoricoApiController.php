@@ -237,7 +237,7 @@ class HistoricoApiController extends Controller
                     $rf = $r->fecha;
                     date_add($rf, date_interval_create_from_date_string('5 hours'));
                     $ruta_fecha = $rf->format('H:i');
-                    $ruta_conductor = $r->conductor->nombre ?? '';
+                    $ruta_conductor = $r->conductor->nombre_mostrar ?? '';
 
                     // calcular hora final estimada sumando los tiempos de llegada de los puntos de control
                     $tiempo_final = 0;

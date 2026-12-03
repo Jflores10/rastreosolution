@@ -17,6 +17,7 @@ function editarConductor(url,tipo_usuario_valor)
     $.get(url, function ( data ) {
         actual_id = data._id;
         nombre.value = data.nombre;
+        document.getElementById('codigo').value = (data.codigo != undefined) ? data.codigo : '';
         cedula.value = data.cedula;
         direccion.value = (data.direccion != undefined)?data.direccion:null;
         email.value = (data.email != undefined)?data.email:null;
@@ -48,6 +49,8 @@ function crearConductor(url, tipo_usuario_valor, id_cooperativa)
 
     div_cedula.classList.remove('has-error');
     div_nombre.classList.remove('has-error');
+    document.getElementById('div-codigo').classList.remove('has-error');
+    document.getElementById('span_codigo').innerHTML = '';
 
     var cooperativa_id;
     var div_cooperativa=null;
@@ -66,6 +69,7 @@ function crearConductor(url, tipo_usuario_valor, id_cooperativa)
     $.post(url, {
         cedula : cedula.value,
         nombre:nombre.value,
+        codigo: document.getElementById('codigo').value,
         cooperativa_id:cooperativa_id,
         estado:"A",
         direccion : direccion.value,
@@ -104,6 +108,8 @@ function actualizarConductor(url, tipo_usuario_valor, id_cooperativa)
 
     div_cedula.classList.remove('has-error');
     div_nombre.classList.remove('has-error');
+    document.getElementById('div-codigo').classList.remove('has-error');
+    document.getElementById('span_codigo').innerHTML = '';
 
     var cooperativa_id;
     var div_cooperativa=null;
@@ -122,6 +128,7 @@ function actualizarConductor(url, tipo_usuario_valor, id_cooperativa)
     $.post(url, {
         cedula : cedula.value,
         nombre : nombre.value,
+        codigo : document.getElementById('codigo').value,
         cooperativa_id : cooperativa_id,
         direccion : direccion.value,
         email : email.value,
@@ -175,6 +182,11 @@ function mensajesError(data,div_cedula,span_cedula,div_nombre,span_nombre,div_co
         span_nombre.innerHTML = '<strong>' + data.messages.nombre + '</strong>';
     }
 
+    if (data.messages.hasOwnProperty('codigo')){
+        document.getElementById('div-codigo').classList.add('has-error');
+        document.getElementById('span_codigo').innerHTML = '<strong>' + data.messages.codigo + '</strong>';
+    }
+
     if(div_cooperativa!=null)
     {
         if (data.messages.hasOwnProperty('cooperativa_id')){
@@ -194,6 +206,9 @@ function cleanForm(tipo_usuario_valor) {
 
     document.getElementById('cedula').value='';
     document.getElementById('nombre').value='';
+    document.getElementById('codigo').value='';
+    document.getElementById('span_codigo').innerHTML = '';
+    document.getElementById('div-codigo').classList.remove('has-error');
     document.getElementById('operadora').value = '';
     document.getElementById('email').value = '';
     document.getElementById('telefono').value = '';

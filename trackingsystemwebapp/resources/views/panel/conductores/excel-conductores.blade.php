@@ -16,6 +16,7 @@
                         <th>Cooperativa</th>
                     @endif
                     <th>Nombre</th>
+                    <th>Código</th>
                     <th>Cédula</th>
                     <th>Fecha de creación</th>
                     <th>Fecha de modificación</th>
@@ -28,6 +29,7 @@
                             <td>{{ ($conductor->cooperativa != null)?$conductor->cooperativa->descripcion:'-' }}</td>
                         @endif
                         <td>{{ $conductor->nombre }}</td>
+                        <td>{{ $conductor->codigo }}</td>
                         <td>{{ $conductor->cedula }}</td>
                         <td>{{ $conductor->created_at }}</td>
                         <td>{{ $conductor->updated_at }}</td>

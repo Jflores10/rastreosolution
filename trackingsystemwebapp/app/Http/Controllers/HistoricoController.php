@@ -467,7 +467,7 @@ class HistoricoController extends Controller
                     $rf = $r->fecha;
                     date_add($rf, date_interval_create_from_date_string('5 hours'));
                     $ruta_fecha = $rf->format('H:i');
-                    $ruta_conductor = $r->conductor->nombre ?? '';
+                    $ruta_conductor = $r->conductor->nombre_mostrar ?? '';
 
                     // calcular hora final estimada sumando los tiempos de llegada de los puntos de control
                     $tiempo_final = 0;
@@ -911,7 +911,7 @@ class HistoricoController extends Controller
                         $ruta_fecha=$ruta_actual->fecha;
                         date_add($ruta_fecha, date_interval_create_from_date_string('5 hours'));
                         $ruta_fecha=$ruta_fecha->format('H:i');
-                        $ruta_conductor=$ruta_actual->conductor->nombre;
+                        $ruta_conductor=$ruta_actual->conductor->nombre_mostrar;
                         //RECORRER LOS PUNTO DE CONTROL PARA OBTENER TIEMPO-PUNTO
                         $tiempo_final=0;
                         foreach ($ruta_actual->ruta->puntos_control as $punto) {
