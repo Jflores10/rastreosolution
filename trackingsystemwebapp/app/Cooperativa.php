@@ -11,7 +11,7 @@ class Cooperativa extends Moloquent
         'taxis', 'ruc', 'despachos_atm', 'email','despachos_job','mascara',
         'importador_despachos', 'finalizacion_automatica',
         'redondear_tiempos_atraso', 'tolerancia_buffer_minutos','pto_bloques','dia_inicial','hora_sync','distancia_haversine','trafico',
-        'direcciones_tiempo_real', 'despacho_whatsapp', 'formatos_ticket'
+        'direcciones_tiempo_real', 'despacho_whatsapp', 'formatos_ticket', 'formato_whatsapp'
     ];
 
     // Formatos de ticket del botón "Imprimir" (ver public/js/tickets-despacho.js).
@@ -40,6 +40,28 @@ class Cooperativa extends Moloquent
         $mapa = [];
         foreach (self::all(['_id', 'formatos_ticket']) as $cooperativa)
             $mapa[(string) $cooperativa->_id] = $cooperativa->formatosTicket();
+        return $mapa;
+    }
+
+    // Formato predeterminado para el envío por WhatsApp: debe ser uno de los formatos
+    // habilitados; si no lo es (o no está definido), se usa el primero de ellos.
+    public static function normalizarFormatoWhatsapp($valor, $formatos)
+    {
+        $formato = (int) $valor;
+        return in_array($formato, $formatos, true) ? $formato : $formatos[0];
+    }
+
+    public function formatoWhatsapp()
+    {
+        return self::normalizarFormatoWhatsapp($this->formato_whatsapp, $this->formatosTicket());
+    }
+
+    // Mapa { cooperativa_id: formato } del ticket que se envía por WhatsApp al crear el despacho.
+    public static function mapaFormatoWhatsapp()
+    {
+        $mapa = [];
+        foreach (self::all(['_id', 'formatos_ticket', 'formato_whatsapp']) as $cooperativa)
+            $mapa[(string) $cooperativa->_id] = $cooperativa->formatoWhatsapp();
         return $mapa;
     }
     public function creador()
