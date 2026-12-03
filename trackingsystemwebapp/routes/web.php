@@ -15,18 +15,19 @@ Route::get('puntos-de-control/imagen/{nombre}', 'PuntoControlController@imagen')
 
 Route::group(['middleware' => ['auth', 'usuario']], function () {
     Route::get('sesiones', 'SesionController@index');
-    Route::get('/', 'HomeController@index');
+    // El home anterior (home.blade.php) ya no se usa: el dominio, /home y /homeUniCoop llevan a homev2.
+    Route::get('/', 'HomeController@irHomeV2');
     Route::post('/home', 'HomeController@search');
     Route::post('/homev2', 'HomeController@search');
 
-    Route::get('/home', 'HomeController@index');
+    Route::get('/home', 'HomeController@irHomeV2');
 
     Route::get('/homev2', 'HomeController@index2');
     Route::get('/estadisticas-contador-diario', 'HomeController@estadisticasContadorDiario');
 
     Route::get('/puntos', 'HomeController@cargarPuntosControl');
     Route::get('/puntos-atm', 'HomeController@cargarPuntosControlATM');
-    Route::get('/homeUniCoop', 'HomeController@getVistaNueva');
+    Route::get('/homeUniCoop', 'HomeController@irHomeUniCoop2');
     Route::get('/homeUniCoop2', 'HomeController@getVistaNueva2');
 
     

@@ -556,6 +556,19 @@ class HomeController extends Controller
         'array_rutas'=>$rutaunidad,'array_bitacora'=>$array_bitacora]);
     }
 
+    // El home anterior (home.blade.php) ya no se usa: el dominio y /home llevan a homev2.
+    public function irHomeV2()
+    {
+        return redirect('/homev2');
+    }
+
+    // /homeUniCoop (home anterior con cooperativa) lleva a su equivalente de homev2, con los mismos parámetros.
+    public function irHomeUniCoop2(Request $request)
+    {
+        $query = $request->getQueryString();
+        return redirect('/homeUniCoop2' . ($query ? '?' . $query : ''));
+    }
+
     public function getVistaNueva(Request $request)
     {
          $cooperativas = Cooperativa::where('estado','A')->get();

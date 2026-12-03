@@ -24,7 +24,7 @@
 
                 <h3>General</h3>
                 <ul class="nav side-menu">
-                  <li><a href="{{ url('/home') }}"><i class="fa fa-home"></i> Inicio</a>
+                  <li><a href="{{ url('/homev2') }}"><i class="fa fa-home"></i> Inicio</a>
                   </li>
                   @if(Auth::user()->tipo_usuario->valor=='1')
                   <li><a href="{{ url('/cooperativas') }}"><i class="fa fa-building"></i> Cooperativas</a>
