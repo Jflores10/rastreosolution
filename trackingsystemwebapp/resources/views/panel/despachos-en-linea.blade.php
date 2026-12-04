@@ -22,6 +22,7 @@
     .del-tabla .fija { position: sticky; left: 0; z-index: 1; background: #fafafa; border-right: 2px solid #999; text-align: left; }
     .del-tabla thead th.fija { z-index: 3; background: #e6e6e6; }
     .del-tabla .unidad { font-weight: bold; font-size: 12px; }
+    .del-tabla .fecha-fila { color: #777; font-size: 10px; margin-left: 4px; }
     .del-tabla .estado { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
     .del-tabla .estado.P { background: #4caf50; }
     .del-tabla .estado.C { background: #9e9e9e; }
@@ -59,6 +60,19 @@
                                     <option value="{{ $cooperativa->_id }}" {{ ($cooperativas->count() === 1) ? 'selected' : '' }}>{{ $cooperativa->descripcion }}</option>
                                 @endforeach
                             </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Fecha</label>
+                            <div class="btn-group" id="del_modo_fecha" style="margin: 0 0 0 4px;">
+                                <button type="button" class="btn btn-primary btn-sm" data-modo="hoy" style="margin: 0;">Hoy</button>
+                                <button type="button" class="btn btn-default btn-sm" data-modo="ayer" style="margin: 0;">Ayer</button>
+                                <button type="button" class="btn btn-default btn-sm" data-modo="rango" style="margin: 0;"><i class="fa fa-calendar"></i> Personalizado</button>
+                            </div>
+                            <span id="del_rango_div" style="display: none; margin-left: 6px;">
+                                <input type="text" class="form-control input-sm" id="del_desde" placeholder="Desde (aaaa-mm-dd)" autocomplete="off" style="width: 110px;" />
+                                <input type="text" class="form-control input-sm" id="del_hasta" placeholder="Hasta (aaaa-mm-dd)" autocomplete="off" style="width: 110px;" />
+                                <button type="button" class="btn btn-primary btn-sm" id="del_buscar" style="margin: 0;"><i class="fa fa-search"></i> Buscar</button>
+                            </span>
                         </div>
                         <div class="form-group">
                             <label>Rutas</label>
@@ -104,6 +118,53 @@
     var cargando = false;
     var ultimoDato = null;             // para resaltar celdas que cambian
     var peticion = 0;
+    var modoFecha = 'hoy';             // 'hoy' (en vivo) | 'ayer' | 'rango' (sin actualización automática)
+    var rangoAplicado = null;          // rango confirmado con "Buscar" en modo 'rango'
+
+    function ymd(d) {
+        var m = d.getMonth() + 1, dia = d.getDate();
+        return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (dia < 10 ? '0' : '') + dia;
+    }
+
+    function fechaValida(t) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(t || '')) return false;
+        var p = t.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
+        return ymd(d) === t;
+    }
+
+    // Fechas a consultar según el modo; null = rango incompleto o inválido
+    function fechas() {
+        var d = new Date();
+        if (modoFecha === 'hoy') return { desde: ymd(d), hasta: ymd(d) };
+        if (modoFecha === 'ayer') { d.setDate(d.getDate() - 1); return { desde: ymd(d), hasta: ymd(d) }; }
+        return rangoAplicado;
+    }
+
+    // Valida el rango escrito en los campos; devuelve {desde, hasta} o null (mostrando el error)
+    function leerRango() {
+        var desde = $('#del_desde').val(), hasta = $('#del_hasta').val();
+        if (!fechaValida(desde) || !fechaValida(hasta)) { estado('Fechas inválidas (formato aaaa-mm-dd)', 'error'); return null; }
+        if (desde > hasta) { estado('La fecha desde no puede ser mayor que la fecha hasta', 'error'); return null; }
+        return { desde: desde, hasta: hasta };
+    }
+
+    function enVivo() { return modoFecha === 'hoy'; }
+
+    function textoPeriodo() {
+        if (modoFecha === 'hoy') return 'hoy';
+        if (modoFecha === 'ayer') return 'ayer';
+        var f = fechas();
+        return f ? (f.desde === f.hasta ? 'el ' + f.desde : 'el rango ' + f.desde + ' a ' + f.hasta) : 'el rango';
+    }
+
+    // Parámetros completos de la consulta (rutas + fechas); null = falta algún filtro
+    function parametros() {
+        var p = filtroRutas(), f = fechas();
+        if (!p || !f) return null;
+        p.desde = f.desde;
+        p.hasta = f.hasta;
+        return p;
+    }
 
     function esc(t) {
         return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
@@ -155,7 +216,8 @@
     // El botón "Orden" alterna ascendente / descendente.
     function compararFilas(a, b) {
         var signo = $('#del_orden').attr('data-orden') === 'desc' ? -1 : 1;
-        var c = String(a.salida || '').localeCompare(String(b.salida || ''));
+        var c = String(a.fecha || '').localeCompare(String(b.fecha || ''));
+        if (c === 0) c = String(a.salida || '').localeCompare(String(b.salida || ''));
         if (c === 0) c = String(a.unidad).localeCompare(String(b.unidad), undefined, { numeric: true, sensitivity: 'base' });
         return c * signo;
     }
@@ -210,7 +272,7 @@
             h.push(tablaRuta(bloque, filas, anterior));
         });
         if (!tablas)
-            h.push('<div style="padding: 15px; color: #777;">No hay despachos para hoy' + (filtro ? ' con las unidades seleccionadas' : '') + '.</div>');
+            h.push('<div style="padding: 15px; color: #777;">No hay despachos para ' + esc(textoPeriodo()) + (filtro ? ' con las unidades seleccionadas' : '') + '.</div>');
 
         var wrap = $('#del_wrap');
         var scrollTop = wrap.scrollTop(), scrollLeft = wrap.scrollLeft();
@@ -234,13 +296,16 @@
         h.push('<th style="border-left:2px solid #999;">AT</th><th>AD</th></tr></thead><tbody>');
 
         var visibles = 0;
+        var f0 = fechas();
+        var varios = f0 && f0.desde !== f0.hasta;   // con varios días se muestra la fecha de cada despacho
         filas.forEach(function (f) {
             visibles++;
             var prev = anterior[f.id];
             var at = 0, ad = 0;
             h.push('<tr class="' + (f.estado === 'C' ? 'culminado' : '') + '">');
             h.push('<td class="fija"><span class="estado ' + esc(f.estado) + '" title="' + (f.estado === 'C' ? 'Culminado' : 'En curso') + '"></span>' +
-                '<span class="unidad">' + esc(f.unidad) + '</span></td>');
+                '<span class="unidad">' + esc(f.unidad) + '</span>' +
+                (varios ? '<span class="fecha-fila">' + esc(f.fecha) + '</span>' : '') + '</td>');
             f.puntos.forEach(function (p, i) {
                 var cm = claseMinutos(p.min);
                 if (p.min > 0) at += p.min; else if (p.min < 0) ad += -p.min;
@@ -251,7 +316,7 @@
             h.push('<td class="total">' + at + '</td><td class="total" style="border-left:0;">' + ad + '</td></tr>');
         });
         if (!visibles)
-            h.push('<tr><td class="fija" colspan="' + (data.puntos.length * 2 + 3) + '">No hay despachos para hoy en esta ruta.</td></tr>');
+            h.push('<tr><td class="fija" colspan="' + (data.puntos.length * 2 + 3) + '">No hay despachos para ' + esc(textoPeriodo()) + ' en esta ruta.</td></tr>');
         h.push('</tbody></table>');
         return h.join('');
     }
@@ -261,21 +326,27 @@
     }
 
     function actualizar() {
-        var params = filtroRutas();
+        var params = parametros();
         if (!params || cargando) return;
-        if (document.hidden) { estado('En pausa (pestaña oculta)', 'pausado'); return; }
+        var vivo = enVivo();
+        if (vivo && document.hidden) { estado('En pausa (pestaña oculta)', 'pausado'); return; }
         cargando = true;
         var id = ++peticion;
         var clave = JSON.stringify(params);
-        estado('Actualizando...');
+        estado(vivo ? 'Actualizando...' : 'Consultando...');
         $.get(URL_DATOS + '/T/datos', params, function (data) {
-            if (id !== peticion || clave !== JSON.stringify(filtroRutas())) return;
+            if (id !== peticion || clave !== JSON.stringify(parametros())) return;
             actualizarOpcionesUnidades(data);
             render(data);
             ultimoDato = data;
-            estado('En línea · actualizado ' + data.actualizado + ' · cada ' + (INTERVALO_MS / 1000) + ' s');
-        }, 'json').fail(function () {
-            estado('Error al actualizar, se reintentará', 'error');
+            if (vivo)
+                estado('En línea · actualizado ' + data.actualizado + ' · cada ' + (INTERVALO_MS / 1000) + ' s');
+            else
+                estado('Consulta de ' + textoPeriodo() + ' · ' + data.actualizado + ' · sin actualización automática', 'pausado');
+        }, 'json').fail(function (xhr) {
+            if (id !== peticion) return;
+            var msg = xhr.responseJSON && xhr.responseJSON.message;
+            estado((msg || 'Error al consultar') + (vivo ? ', se reintentará' : ''), 'error');
         }).always(function () {
             cargando = false;
         });
@@ -283,18 +354,50 @@
 
     function iniciar() {
         if (temporizador) clearInterval(temporizador);
+        temporizador = null;
         ultimoDato = null;
         peticion++;            // descarta respuestas de un filtro anterior
         cargando = false;
         if (!filtroRutas()) {
-            $('#del_wrap').html('<div style="padding: 15px; color: #777;">Seleccione una o más rutas para ver los despachos del día.</div>');
+            $('#del_wrap').html('<div style="padding: 15px; color: #777;">Seleccione una o más rutas para ver los despachos.</div>');
             estado('Seleccione una ruta', 'pausado');
+            return;
+        }
+        if (!fechas()) {
+            $('#del_wrap').html('<div style="padding: 15px; color: #777;">Seleccione un rango de fechas válido (desde ≤ hasta) y presione Buscar.</div>');
+            if (!$('#del_estado').hasClass('error')) estado('Seleccione el rango de fechas', 'pausado');
             return;
         }
         $('#del_wrap').html('<div style="padding: 15px; color: #777;">Cargando...</div>');
         actualizar();
-        temporizador = setInterval(actualizar, INTERVALO_MS);
+        // Solo "Hoy" se actualiza en tiempo real; Ayer / Rango son consultas puntuales
+        if (enVivo())
+            temporizador = setInterval(actualizar, INTERVALO_MS);
     }
+
+    // Filtro de fecha: Hoy (en vivo, por defecto) / Ayer / Rango
+    $('#del_modo_fecha').on('click', 'button', function () {
+        var modo = $(this).attr('data-modo');
+        $('#del_modo_fecha button').removeClass('btn-primary').addClass('btn-default');
+        $(this).removeClass('btn-default').addClass('btn-primary');
+        modoFecha = modo;
+        $('#del_rango_div').toggle(modo === 'rango');
+        if (modo === 'rango') {
+            // Valores iniciales: hoy
+            if (!$('#del_desde').val()) $('#del_desde').val(ymd(new Date()));
+            if (!$('#del_hasta').val()) $('#del_hasta').val(ymd(new Date()));
+            rangoAplicado = leerRango();
+        }
+        iniciar();
+    });
+    $('#del_desde, #del_hasta').datepicker({ dateFormat: 'yy-mm-dd', maxDate: 0 });
+    $('#del_buscar').on('click', function () {
+        var r = leerRango();
+        if (!r) return;
+        rangoAplicado = r;
+        iniciar();
+    });
+    $('#del_desde, #del_hasta').on('keydown', function (e) { if (e.which === 13) $('#del_buscar').click(); });
 
     $('#del_cooperativa').on('change', function () {
         localStorage.setItem('del_cooperativa', this.value);
@@ -323,7 +426,7 @@
     });
     $('#del_unidades').on('change', rerender);
     $('#del_actualizar').on('click', actualizar);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) actualizar(); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && enVivo()) actualizar(); });
 
     $(function () {
         $('#menu_toggle').trigger('click');   // más espacio para la tabla

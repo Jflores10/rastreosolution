@@ -24,7 +24,12 @@ class DespachoEnLineaService
     // Rango máximo (minutos) para aceptar una marca, igual que en table-en-linea.
     const TIEMPO_RANGO = 90;
 
-    public function datosRuta(Ruta $objRuta, $unidadesPermitidas = null)
+    /**
+     * @param string|null $fechaDesde 'Y-m-d' (null = hoy)
+     * @param string|null $fechaHasta 'Y-m-d' (null = igual a $fechaDesde)
+     * @param bool $soloCulminados true = solo despachos culminados (consultas de días pasados / rangos)
+     */
+    public function datosRuta(Ruta $objRuta, $unidadesPermitidas = null, $fechaDesde = null, $fechaHasta = null, $soloCulminados = false)
     {
         $rutas = [];
         if ($objRuta->tipo_ruta != 'P') {
@@ -40,16 +45,18 @@ class DespachoEnLineaService
             $puntos[] = $obj != null ? $obj->descripcion : '-';
         }
 
-        // Día actual (misma ventana que HomeController@en_linea)
-        $desde = new DateTime(date('Y-m-d 00:00:00'));
-        $hasta = new DateTime(date('Y-m-d 23:59:59'));
+        // Rango de días pedido; por defecto el día actual (misma ventana que HomeController@en_linea)
+        $fechaDesde = $fechaDesde ?: date('Y-m-d');
+        $fechaHasta = $fechaHasta ?: $fechaDesde;
+        $desde = new DateTime($fechaDesde . ' 00:00:00');
+        $hasta = new DateTime($fechaHasta . ' 23:59:59');
         date_sub($desde, date_interval_create_from_date_string('5 hours'));
         date_sub($hasta, date_interval_create_from_date_string('5 hours'));
 
         $query = Despacho::orderBy('fecha', 'asc')
             ->where('fecha', '>=', $desde)->where('fecha', '<=', $hasta)
             ->whereIn('ruta_id', $rutas)
-            ->whereIn('estado', ['P', 'C']);
+            ->whereIn('estado', $soloCulminados ? ['C'] : ['P', 'C']);
         if ($unidadesPermitidas !== null)
             $query->whereIn('unidad_id', (array) $unidadesPermitidas);
         $despachos = $query->get();
@@ -62,13 +69,16 @@ class DespachoEnLineaService
                 $unidades[$uid] = Unidad::find($uid);
             $unidad = $unidades[$uid];
 
+            // addHours modifica $despacho->fecha (igual que antes): marcasEnVivo cuenta con ese ajuste
+            $salida = $despacho->fecha->addHours(5);
             $filas[] = [
                 'id' => (string) $despacho->_id,
+                'fecha' => $salida->format('Y-m-d'),
                 'unidad_id' => $uid,
                 'unidad' => $unidad != null ? $unidad->descripcion : '-',
                 'placa' => $unidad != null ? ($unidad->placa ?? '') : '',
                 'estado' => $despacho->estado,
-                'salida' => $despacho->fecha->addHours(5)->format('H:i'),
+                'salida' => $salida->format('H:i'),
                 'puntos' => $this->puntosDespacho($despacho, count($puntos)),
             ];
         }

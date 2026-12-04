@@ -47,6 +47,21 @@ class DespachoEnLineaController extends Controller
         // Socio / despachador especial: solo sus unidades
         $unidades = ($tipo == 4 || $tipo == 5) ? (array) ($user->unidades_pertenecientes ?? []) : null;
 
+        // Filtro de fechas (Y-m-d); sin fechas = hoy
+        $hoy = date('Y-m-d');
+        $fechaDesde = (string) request()->input('desde', $hoy);
+        $fechaHasta = (string) request()->input('hasta', $fechaDesde);
+        foreach ([$fechaDesde, $fechaHasta] as $f) {
+            $d = \DateTime::createFromFormat('Y-m-d', $f);
+            if (!$d || $d->format('Y-m-d') !== $f)
+                return response()->json(['error' => true, 'message' => 'Fecha inválida.'], 422);
+        }
+        if ($fechaDesde > $fechaHasta)
+            return response()->json(['error' => true, 'message' => 'La fecha desde no puede ser mayor que la fecha hasta.'], 422);
+        // Solo el día actual muestra despachos en curso; para fechas pasadas / rangos se muestran
+        // únicamente los culminados (igual que el módulo Reportes)
+        $soloCulminados = !($fechaDesde === $hoy && $fechaHasta === $hoy);
+
         // "T" = todas las rutas de la cooperativa
         if ($ruta === 'T') {
             $cooperativa = (string) request()->input('cooperativa');
@@ -64,7 +79,7 @@ class DespachoEnLineaController extends Controller
                 return strnatcasecmp((string) $a->descripcion, (string) $b->descripcion);
             });
             foreach ($rutas as $objRuta)
-                $bloques[] = $servicio->datosRuta($objRuta, $unidades);
+                $bloques[] = $servicio->datosRuta($objRuta, $unidades, $fechaDesde, $fechaHasta, $soloCulminados);
             return response()->json(['rutas' => $bloques, 'actualizado' => date('H:i:s')]);
         }
 
@@ -72,6 +87,6 @@ class DespachoEnLineaController extends Controller
         if ($tipo != 1 && (string) $objRuta->cooperativa_id !== (string) $user->cooperativa_id)
             return response()->json(['error' => true, 'message' => 'Sin permisos.'], 403);
 
-        return response()->json($servicio->datosRuta($objRuta, $unidades));
+        return response()->json($servicio->datosRuta($objRuta, $unidades, $fechaDesde, $fechaHasta, $soloCulminados));
     }
 }
