@@ -7,6 +7,8 @@
     /* Ocultar el reloj del encabezado (layout) en esta pantalla */
     #reloj { display: none !important; }
     .del-filtros .form-group { margin-right: 12px; }
+    /* Calendario del filtro de fechas por encima de los encabezados fijos de la tabla */
+    #ui-datepicker-div { z-index: 1050 !important; background: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
     .del-estado { margin-left: 10px; color: #666; font-size: 12px; font-weight: normal; }
     .del-estado .punto-vivo { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #4caf50; margin-right: 4px; }
     .del-estado.pausado .punto-vivo { background: #bbb; }
