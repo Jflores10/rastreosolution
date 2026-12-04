@@ -2141,7 +2141,31 @@ function actualizarUnidadRealtime(unidad) {
         fecha_puerta_abierta: null,
         fecha_puerta_cerrada: null
     };
-    setMarcadorUnidad(unidad, fakeFecha, fakeFecha, 0);
+    setMarcadorUnidad(completarUnidadRealtime(unidad, uidRt), fakeFecha, fakeFecha, 0);
+}
+
+/**
+ * Copia del evento con los campos fijos que no trae (p. ej. GTGEO sin GTFRI previa)
+ * tomados de lo que la unidad ya tiene en el front. Nunca pisa datos que sí trae el evento.
+ */
+function completarUnidadRealtime(unidad, uid) {
+    // Primero el icono ('i' + id), luego el elemento de la lista (id)
+    var previas = [document.getElementById('i' + uid), document.getElementById(uid)]
+        .filter(function (el) { return el && el.currentU; })
+        .map(function (el) { return el.currentU; });
+    if (!previas.length) return unidad;
+    var vacio = function (v) { return v === undefined || v === null || v === ''; };
+    var copia = Object.assign({}, unidad);
+    ['descripcion', 'placa', 'imei', 'orden', 'voltaje',
+        'contador_total', 'contador_diario',
+        'contador_total_sensor_2', 'contador_diario_sensor_2',
+        'contador_total_sensor_3', 'contador_diario_sensor_3'].forEach(function (campo) {
+        if (!vacio(copia[campo])) return;
+        for (var i = 0; i < previas.length; i++) {
+            if (!vacio(previas[i][campo])) { copia[campo] = previas[i][campo]; break; }
+        }
+    });
+    return copia;
 }
 
 /** Instantáneo real de fecha_gps (sin restar horas): para antigüedad vs ahora. */
@@ -3357,8 +3381,8 @@ $("#velocimetro").myfunc({divFact:10});
             var html =
                     '<div class="panel-body popup-content"  style="height:12em;overflow: auto;margin: 2px; padding: 2px; ">'+
                     '<ul  style="list-style-type: none; margin: 3px; padding: 3px;overflow: auto;width=100px;overflow-y: hidden;">'+
-                    '<li><strong>Disco:</strong>&nbsp'+recorrido.disco+' </li>' +
-                    '<li><strong>Placa:</strong>&nbsp'+recorrido.placa+' </li>' +
+                    '<li><strong>Disco:</strong>&nbsp'+(recorrido.disco || '-')+' </li>' +
+                    '<li><strong>Placa:</strong>&nbsp'+(recorrido.placa || '-')+' </li>' +
                     '<li><strong>Tipo:</strong>&nbsp'+recorrido.tipo+' </li>' +
                     '<li><strong>Velocidad:</strong>&nbsp'+velocidad+' km/h'+'</li>' +
                     '<li><strong>Voltaje:</strong>&nbsp'+recorrido.voltaje+' v'+'</li>' +
@@ -4722,7 +4746,7 @@ $("#velocimetro").myfunc({divFact:10});
             popupHtml =
                 '<div class="panel-body popup-content" style="height:12em;overflow:auto;margin:2px;padding:2px;">' +
                 '<ul style="list-style:none;margin:3px;padding:3px;">' +
-                `<li><strong>Disco:</strong> ${unidad.descripcion}</li>` +
+                `<li><strong>Disco:</strong> ${unidad.descripcion || '-'}</li>` +
                 `<li><strong>Placa:</strong> ${unidad.placa || '-'}</li>` +
                 `<li><strong>Velocidad:</strong> ${unidad.velocidad_actual || 0} km/h</li>` +
                 `<li><strong>Voltaje:</strong> ${unidad.voltaje || '-'} v</li>` +

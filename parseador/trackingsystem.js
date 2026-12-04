@@ -1299,6 +1299,24 @@ function voltajeEsAlertaUnidad(voltaje) {
   return v === 11 || v === 10 || v === 9 || v === 8;
 }
 
+/**
+ * Estado por velocidad para tramas sin estado de movimiento (GTGEO, GTGOT/GTGIN).
+ * Mismo umbral que estadoVehiculo (UMBRAL_MOVIMIENTO = 5 km/h).
+ */
+function estadoPorVelocidad(velocidad) {
+  const UMBRAL_MOVIMIENTO = 5; // km/h
+  return (velocidad && velocidad > UMBRAL_MOVIMIENTO) ? 'M' : 'D';
+}
+
+/** Campos fijos de la unidad que usan la lista y el detalle de homev2 (solo los que existen en BD). */
+function camposFijosUnidadRealtime(document) {
+  const campos = {};
+  ['descripcion', 'placa', 'contador_total', 'contador_diario', 'voltaje'].forEach(function (campo) {
+    if (document && document[campo] !== undefined && document[campo] !== null) campos[campo] = document[campo];
+  });
+  return campos;
+}
+
 function estadoVehiculo(statusHex, velocidad, fechaGps, ahora = new Date(), isBuff = false, fechaGpsUnidadActual = null) {
   const LIMITE_SIN_SENAL = 30 * 60 * 1000; // 30 min
   const UMBRAL_MOVIMIENTO = 5; // km/h
@@ -2767,7 +2785,8 @@ function onClientConnected(socket) {
           else if (document) {
             let pdi = indiceval + hexToBitPosition(data[infoControlPoint]);
 
-            let estado_movil = document.estado_movil;
+            // BUFF: conserva el estado actual (no actualiza unidads); RESP: estado por velocidad
+            let estado_movil = isBuffMessage ? document.estado_movil : estadoPorVelocidad(toFloat(data[speed]));
             let latitud = toFloat(data[latitude]);
             let longitudV = toFloat(data[longitude]);
 
@@ -2781,6 +2800,7 @@ function onClientConnected(socket) {
             }
 
             enviarUnidadUpdatedEstiloGTFRI({
+              ...camposFijosUnidadRealtime(document),
               imei: data[imei],
               unidad_id: document._id,
               _id: document._id,
@@ -2896,7 +2916,8 @@ function onClientConnected(socket) {
               inout = parseInt(data[infoControlPoint].charAt(1));
             }
 
-            let estado_movil = document.estado_movil;
+            // BUFF: conserva el estado actual (no actualiza unidads); RESP: estado por velocidad
+            let estado_movil = isBuffMessage ? document.estado_movil : estadoPorVelocidad(toFloat(data[speed]));
             let latitud = toFloat(data[latitude]);
             let longitudV = toFloat(data[longitude]);
             let fecha_servidor = new Date();
@@ -2909,6 +2930,7 @@ function onClientConnected(socket) {
             }
 
             enviarUnidadUpdatedEstiloGTFRI({
+              ...camposFijosUnidadRealtime(document),
               imei: data[imei],
               unidad_id: document._id,
               _id: document._id,
