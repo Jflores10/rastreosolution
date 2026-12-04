@@ -1889,6 +1889,10 @@ function conectarSSE(coopId) {
             msg._id = _uidLoc;
             msg.unidad_id = _uidLoc;
 
+            // BUFF: solo parpadear, sin tocar fecha, posición, lista ni marcador temporal
+            if (msg.is_buff) { setBuffBlink(_uidLoc, true); return; }
+            setBuffBlink(_uidLoc, false);
+
             if (puedeActualizarMarcadorMapaPorSSE()) {
                 zoomUnidad=true;
                 zoomUnidadID=msg._id || msg.unidad_id;
@@ -2033,6 +2037,10 @@ function conectarSSE(coopId) {
             if (!uid) return;
             if (!unidadPerteneceAFiltroRutaActual(uid)) return;
             msg._id = uid;
+            // BUFF (evento atrasado): solo parpadear; no cambia power, fecha ni posición
+            if (msg.is_buff) { setBuffBlink(uid, true); return; }
+            setBuffBlink(uid, false);
+
             const li = document.getElementById(uid);
             if (!li) return;
 

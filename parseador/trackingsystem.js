@@ -374,11 +374,26 @@ function sincronizarKmDiario(imei, unidad, odometro, fecha, calculado) {
  * Publica tracking por Redis como GTFRI (`type: 'unidad.updated'`).
  * No sustituye otros envíos con type propio (ignición, power, puerta, etc.).
  */
+// Una trama BUFF nunca actualiza fecha ni posición de la unidad (ni caché ni front):
+// solo sirve para el parpadeo del ícono. Estos campos se quitan de lo que se envía.
+const CAMPOS_POSICION_BUFF = ['latitud', 'longitud', 'velocidad_actual', 'angulo', 'altura', 'fecha_gps', 'fecha'];
+
+function quitarPosicionSiBuff(payload, isBuff) {
+  if (isBuff) CAMPOS_POSICION_BUFF.forEach(function (campo) { delete payload[campo]; });
+  return payload;
+}
+
 function enviarUnidadUpdatedEstiloGTFRI(partial, rawMessage) {
   try {
     const msg = rawMessage != null ? String(rawMessage) : '';
     const isBuffMessage = msg.includes(BUFF);
     const isRespMessage = !isBuffMessage;
+    if (isBuffMessage) {
+      // BUFF: no se escribe en la caché; se envía sin fecha ni posición (el front solo hace parpadear el ícono)
+      enviarALaravelPorWS(quitarPosicionSiBuff(Object.assign(
+        { type: 'unidad.updated', _raw_message: rawMessage }, partial), true), { force: false });
+      return;
+    }
     const payload = buildUnidadPayloadRealtime(Object.assign(
       { type: 'unidad.updated', _raw_message: rawMessage, fecha: new Date() },
       partial
@@ -2218,7 +2233,11 @@ function onClientConnected(socket) {
         }
 
         // ===================== PAYLOAD COMPLETO (CACHE + GPS) =====================
-        const unidadPayload = buildUnidadPayloadRealtime(gpsData);
+        // BUFF: la caché solo se lee (para _id / cooperativa_id), no se escribe;
+        // se envía sin fecha ni posición (el front solo hace parpadear el ícono)
+        const unidadPayload = isBuffMessage
+          ? quitarPosicionSiBuff(Object.assign({}, unidadStateCache.get(String(gpsData.imei || '').trim()) || {}, gpsData), true)
+          : buildUnidadPayloadRealtime(gpsData);
 
         // 🔥🔥🔥 ENVIAR AL FRONT INMEDIATO
         // Si es +RESP (no BUFF), forzar envío saltando throttle.
@@ -3379,7 +3398,8 @@ function onClientConnected(socket) {
 
             
 
-            enviarALaravelPorWS({
+            // BUFF: sin fecha ni posición
+            enviarALaravelPorWS(quitarPosicionSiBuff({
               type: 'unidad.ignicion',
               unidad_id: unidad._id,
               _id: unidad._id,
@@ -3395,7 +3415,7 @@ function onClientConnected(socket) {
               fecha: new Date(),
               cooperativa_id: unidad.cooperativa_id ? String(unidad.cooperativa_id).trim() : null,
               _raw_message: message
-            });
+            }, isBuffMessage));
 
             if (!isBuffMessage && String(unidad.vigilante || '').trim() === 'on') {
               escribirLineaComandoAlGps(String(data[imei] || unidad.imei || '').trim(), CMD_VIGILANTE_AT_GTOUT);
@@ -3471,7 +3491,8 @@ function onClientConnected(socket) {
               buildUnidadPayloadRealtime(Object.assign({ imei: unidad.imei, _id: unidad._id, ignicionf: 'off' }, fechaIgnicionOff ? { fecha_ignicion_off: fechaIgnicionOff } : {}, ignicionDia ? ignicionDia.set : {}));
             }
 
-            enviarALaravelPorWS({
+            // BUFF: sin fecha ni posición
+            enviarALaravelPorWS(quitarPosicionSiBuff({
               type: 'unidad.ignicion',
               unidad_id: unidad._id,
               _id: unidad._id,
@@ -3487,7 +3508,7 @@ function onClientConnected(socket) {
               fecha: new Date(),
               cooperativa_id: unidad.cooperativa_id ? String(unidad.cooperativa_id).trim() : null,
               _raw_message: message
-            });
+            }, isBuffMessage));
 
             const lat = toFloat(data[latitude]);
             const lng = toFloat(data[longitude]);
@@ -3571,8 +3592,8 @@ function onClientConnected(socket) {
               buildUnidadPayloadRealtime({ imei: document.imei, _id: document._id, power: 'off', tiempo_power: nuevoTiempoPower, tiempo_power_update: now });
             }
 
-            // Publicar evento SSE
-            enviarALaravelPorWS({
+            // Publicar evento SSE (BUFF: sin fecha ni posición)
+            enviarALaravelPorWS(quitarPosicionSiBuff({
               type: 'unidad.power',
               unidad_id: document._id,
               _id: document._id,
@@ -3588,7 +3609,7 @@ function onClientConnected(socket) {
               fecha: now,
               cooperativa_id: document.cooperativa_id ? String(document.cooperativa_id).trim() : null,
               _raw_message: message
-            });
+            }, isBuffMessage));
             const fechaHoraTxtApag = formatFechaGpsParaPush(fecha_gps);
             const fechaPartesApag = fechaHoraTxtApag.split(' ');
             const fechaTxtApag = fechaPartesApag.length > 0 ? fechaPartesApag[0] : fechaHoraTxtApag;
@@ -3666,8 +3687,8 @@ function onClientConnected(socket) {
               buildUnidadPayloadRealtime({ imei: document.imei, _id: document._id, power: 'on', tiempo_power: nuevoTiempoPower, tiempo_power_update: now });
             }
 
-            // Publicar evento SSE
-            enviarALaravelPorWS({
+            // Publicar evento SSE (BUFF: sin fecha ni posición)
+            enviarALaravelPorWS(quitarPosicionSiBuff({
               type: 'unidad.power',
               unidad_id: document._id,
               _id: document._id,
@@ -3683,7 +3704,7 @@ function onClientConnected(socket) {
               fecha: now,
               cooperativa_id: document.cooperativa_id ? String(document.cooperativa_id).trim() : null,
               _raw_message: message
-            });
+            }, isBuffMessage));
 
             const fechaHoraTxtEnc = formatFechaGpsParaPush(fecha_gps);
             const fechaPartesEnc = fechaHoraTxtEnc.split(' ');
@@ -4045,6 +4066,20 @@ function onClientConnected(socket) {
             if (err || !unidad) return;
 
             // ================= ENVIAR AL FRONT =================
+            // BUFF: no toca la caché y se envía sin fecha ni posición (solo parpadeo del ícono)
+            const isBuffMessage = message.includes(BUFF);
+            if (isBuffMessage) {
+              enviarALaravelPorWS({
+                type: 'unidad.location',
+                unidad_id: unidad._id,
+                _id: unidad._id,
+                imei: data[imei],
+                cooperativa_id: unidad.cooperativa_id ? String(unidad.cooperativa_id) : null,
+                _raw_message: message
+              });
+              return;
+            }
+
             const gpsDataLocation = {
               type: 'unidad.location',
               unidad_id: unidad._id,
