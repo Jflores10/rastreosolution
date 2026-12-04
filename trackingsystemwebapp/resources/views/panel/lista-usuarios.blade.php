@@ -208,6 +208,14 @@
                                 <label for="ip_sep">Separar las ips por ';'</label>
                             </div>
 
+                            <div class="form-group">
+                                <label for="sesion_unica" style="font-weight: normal;">
+                                    <input type="checkbox" id="sesion_unica" name="sesion_unica" style="margin-right:3px;">
+                                    <strong>Sesión única</strong> (un solo dispositivo a la vez)
+                                </label>
+                                <p class="help-block" style="margin-top:0; font-size:12px;">Si el usuario inicia sesión en otra computadora o celular, se cerrará la sesión del dispositivo anterior.</p>
+                            </div>
+
                     
                             <div class="form-group">
                                 <label for="operadora">Operadora</label>

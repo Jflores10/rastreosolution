@@ -19,6 +19,9 @@
                         <div class="form-group text-center">
                             <strong>Sistema de Administración de Flotas</strong>
                         </div>
+                        @if (session('sesion_cerrada'))
+                            <div class="alert alert-warning" style="font-size: 12px;">{{ session('sesion_cerrada') }}</div>
+                        @endif
                         <div class="form-group{{ $errors->has('email') ? ' has-error' : '' }}">
                             <input placeholder="Nombre de usuario" id="email" type="text" class="form-control" name="email" value="{{ old('email') }}" required autofocus>
 

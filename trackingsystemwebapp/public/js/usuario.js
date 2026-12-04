@@ -93,6 +93,7 @@ function editarUsuario(url,url2, tipo_usuario_valor)
         ip.value= (data.ip != undefined)?data.ip:'';
         activar_ips.checked = data.activar_ips??false;
          $('#ip').prop('readonly', !activar_ips.checked);
+        $('#sesion_unica').prop('checked', !!data.sesion_unica);
        /* if(tipo_usuario_valor=='1')
         {
            
@@ -236,6 +237,7 @@ function crearUsuario(url,id_cooperativa,tipo_usuario_valor)
             opcion:'crear',
             estado:"A",
             ip:ip.value,
+            sesion_unica: $('#sesion_unica').is(':checked') ? 1 : 0,
             correo : document.getElementById('correo').value,
             operadora : document.getElementById('operadora').value,
             telefono : document.getElementById('telefono').value
@@ -252,6 +254,7 @@ function crearUsuario(url,id_cooperativa,tipo_usuario_valor)
             password_confirmation:password_confirmation.value,
             opcion:'crear',
             ip:ip.value,
+            sesion_unica: $('#sesion_unica').is(':checked') ? 1 : 0,
             estado:"A",
             correo : document.getElementById('correo').value,
             operadora : document.getElementById('operadora').value,
@@ -333,6 +336,7 @@ function actualizarUsuario(url, id_cooperativa, tipo_usuario_valor)
             operadora : document.getElementById('operadora').value,
             telefono : document.getElementById('telefono').value,
             ip:ip.value,
+            sesion_unica: $('#sesion_unica').is(':checked') ? 1 : 0,
             activar_ips: activar_ips
         };
     else
@@ -349,6 +353,7 @@ function actualizarUsuario(url, id_cooperativa, tipo_usuario_valor)
             operadora : document.getElementById('operadora').value,
             telefono : document.getElementById('telefono').value,
             ip:ip.value,
+            sesion_unica: $('#sesion_unica').is(':checked') ? 1 : 0,
             activar_ips: activar_ips
         };
     $.post(url, param
@@ -425,6 +430,7 @@ function cleanForm() {
     document.getElementById('telefono').value = '';
     document.getElementById('ip').value = '';
     document.getElementById('activar_ip').checked=true;
+    document.getElementById('sesion_unica').checked=false;
     
 
     var div_cooperativa=  $('#div-cooperativa');

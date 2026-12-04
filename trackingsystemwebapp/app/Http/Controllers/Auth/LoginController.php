@@ -50,6 +50,16 @@ class LoginController extends Controller
     protected function authenticated(Request $request, $user)
     {
         $request->session()->forget('url.intended');
+
+        // Sesión única: token nuevo en el usuario y en esta sesión; las sesiones de otros
+        // dispositivos quedan con un token distinto y SesionUnicaMiddleware las cierra.
+        if (!empty($user->sesion_unica)) {
+            $token = str_random(60);
+            $user->sesion_token = $token;
+            $user->save();
+            $request->session()->put('sesion_token', $token);
+        }
+
         return redirect($this->redirectTo);
     }
 

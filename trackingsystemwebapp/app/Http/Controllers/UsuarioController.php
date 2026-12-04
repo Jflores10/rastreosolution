@@ -57,7 +57,8 @@ class UsuarioController extends Controller
                     'operadora' => $request->input('operadora'),
                     'correo' => $request->input('correo'),
                     'telefono' => $request->input('telefono'),
-                    'ip' => $request->input('ip')
+                    'ip' => $request->input('ip'),
+                    'sesion_unica' => $request->input('sesion_unica') ? true : false
                 ]);
                 return response()->json(['error' => false, 'user' => $user]);
             }
@@ -125,6 +126,9 @@ class UsuarioController extends Controller
             $user->telefono = $request->input('telefono');
             $user->ip = $request->input('ip');
             $user->activar_ips = $request->input('activar_ips') ? true : false;
+            // Solo si el formulario lo envía (no altera el valor desde otros formularios)
+            if ($request->has('sesion_unica'))
+                $user->sesion_unica = $request->input('sesion_unica') ? true : false;
 
             $user->save();
             return response()->json(['error' => false, 'user' => $user]);

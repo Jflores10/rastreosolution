@@ -273,6 +273,19 @@
 
     <!-- jQuery -->
     <script src="{{ asset('vendors/jquery/dist/jquery.min.js') }}"></script>
+    <script>
+        // Sesión única: si la sesión se cerró por un inicio en otro dispositivo (SesionUnicaMiddleware),
+        // las peticiones AJAX reciben 401 con "sesion_cerrada"; se avisa una vez y se va al login.
+        (function () {
+            var avisado = false;
+            $(document).ajaxError(function (e, xhr) {
+                if (avisado || xhr.status !== 401 || !xhr.responseJSON || !xhr.responseJSON.sesion_cerrada) return;
+                avisado = true;
+                alert(xhr.responseJSON.message);
+                window.location = '{{ url('login') }}';
+            });
+        })();
+    </script>
     <!-- Bootstrap -->
     <script src="{{ asset('vendors/bootstrap/dist/js/bootstrap.min.js') }}"></script>
     <!-- FastClick -->
