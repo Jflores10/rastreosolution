@@ -28,6 +28,7 @@
     .del-tabla .estado { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
     .del-tabla .estado.P { background: #4caf50; }
     .del-tabla .estado.C { background: #9e9e9e; }
+    .del-tabla .estado.P.R { background: #0022AB; }
     .del-tabla td.hora { text-align: left; border-left: 2px solid #999; }
     .del-tabla td.hora .marca { color: #555; }
     .del-tabla td.min { text-align: center; font-weight: bold; min-width: 26px; }
@@ -305,7 +306,10 @@
             var prev = anterior[f.id];
             var at = 0, ad = 0;
             h.push('<tr class="' + (f.estado === 'C' ? 'culminado' : '') + '">');
-            h.push('<td class="fija"><span class="estado ' + esc(f.estado) + '" title="' + (f.estado === 'C' ? 'Culminado' : 'En curso') + '"></span>' +
+            // Verde = ida, azul = retorno (sentido de la unidad, igual que homev2), gris = culminado
+            var retorno = f.estado !== 'C' && f.sentido === 'r';
+            var tituloEstado = f.estado === 'C' ? 'Culminado' : (retorno ? 'En curso · Retorno' : 'En curso · Ida');
+            h.push('<td class="fija"><span class="estado ' + esc(f.estado) + (retorno ? ' R' : '') + '" title="' + tituloEstado + '"></span>' +
                 '<span class="unidad">' + esc(f.unidad) + '</span>' +
                 (varios ? '<span class="fecha-fila">' + esc(f.fecha) + '</span>' : '') + '</td>');
             f.puntos.forEach(function (p, i) {

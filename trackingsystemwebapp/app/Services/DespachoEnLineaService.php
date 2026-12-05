@@ -78,6 +78,8 @@ class DespachoEnLineaService
                 'unidad' => $unidad != null ? $unidad->descripcion : '-',
                 'placa' => $unidad != null ? ($unidad->placa ?? '') : '',
                 'estado' => $despacho->estado,
+                // Sentido actual de la unidad (igual que homev2): 'i' = ida, 'r' = retorno
+                'sentido' => $unidad != null ? ($unidad->sentido ?? null) : null,
                 'salida' => $salida->format('H:i'),
                 'puntos' => $this->puntosDespacho($despacho, count($puntos)),
             ];
