@@ -447,6 +447,21 @@
     
     #div-unidad li i { cursor: pointer; }
     #div-unidad li img { cursor: pointer; }
+
+    /* Grupos de unidades (cooperativas con "Organizar unidades por grupos") */
+    #ul_unidades .grupo-header {
+        position: sticky; top: 0; z-index: 2;
+        padding: 5px 8px; margin-top: 4px;
+        background: #f3f5f8; border: 1px solid #dfe3e8; border-left: 4px solid #2A62BC;
+        font-weight: bold; font-size: 12px; color: #34495e;
+        cursor: pointer; user-select: none;
+    }
+    #ul_unidades .grupo-header:hover { background: #e9edf2; }
+    #ul_unidades .grupo-header .grupo-chevron { width: 12px; transition: transform .15s; }
+    #ul_unidades .grupo-header.colapsado .grupo-chevron { transform: rotate(-90deg); }
+    #ul_unidades .grupo-header .grupo-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 4px 0 2px; }
+    #ul_unidades .grupo-header .badge { float: right; background: #7a8794; }
+    #ul_unidades li.grupo-colapsado { display: none !important; }
     #address {
         background-color: #fff;
         font-family: Roboto;
@@ -569,6 +584,23 @@ Dashboard
                 @endif
               </select>
             </div>
+            @php
+              // Grupos de unidades: solo si la cooperativa mostrada tiene "Organizar unidades por grupos".
+              // El superadmin la elige (id_coop); el resto ve siempre la suya.
+              $__hv2CoopGrupos = isset($id_coop) ? $id_coop
+                  : (Auth::user()->tipo_usuario->valor != 1 ? Auth::user()->cooperativa_id : null);
+              $__gruposHome = \App\Grupo::datosHome($__hv2CoopGrupos);
+            @endphp
+            @if ($__gruposHome !== null)
+            <div class="form-group rutas-panel">
+              <select class="form-control select2" multiple data-placeholder="Grupos (todos)" id="grupo_filtro">
+                @foreach ($__gruposHome as $__g)
+                  <option value="{{ $__g['id'] }}">{{ $__g['nombre'] }}</option>
+                @endforeach
+                <option value="__sin_grupo__">Sin grupo</option>
+              </select>
+            </div>
+            @endif
 
 
             <div id="div-mensaje" class="mt-2"></div>
@@ -943,9 +975,116 @@ function unidadPerteneceAFiltroRutaActual(uid) {
     if (UNIDADES_PERMITIDAS_SSE !== null && !UNIDADES_PERMITIDAS_SSE[s]) {
         return false;
     }
+    if (!unidadEnGrupoFiltro(s)) return false;
     if (unidadesIdsRutaActual === null) return true;
     return !!unidadesIdsRutaActual[s];
 }
+
+// =========================
+// GRUPOS DE UNIDADES (cooperativas con "Organizar unidades por grupos")
+// =========================
+// null = la cooperativa no maneja grupos (lista plana, sin filtro).
+// Si no: [{ id, nombre, descripcion, color, unidades: [ids] }] en orden de visualización.
+var GRUPOS_HOME = {!! json_encode(isset($__gruposHome) ? $__gruposHome : null, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
+var SIN_GRUPO = '__sin_grupo__';
+var grupoPorUnidad = {};        // unidad_id -> grupo_id
+var gruposPorId = {};           // grupo_id -> grupo
+var gruposFiltro = null;        // null = todos; objeto { grupo_id: true } con los elegidos
+var gruposColapsados = {};      // grupo_id -> true (solo la lista; el mapa no cambia)
+(function () {
+    if (!GRUPOS_HOME) return;
+    GRUPOS_HOME.forEach(function (g) {
+        gruposPorId[g.id] = g;
+        (g.unidades || []).forEach(function (uid) { grupoPorUnidad[String(uid)] = g.id; });
+    });
+    gruposPorId[SIN_GRUPO] = { id: SIN_GRUPO, nombre: 'Sin grupo', descripcion: '', color: '#9E9E9E' };
+})();
+
+function grupoDeUnidad(uid) {
+    return grupoPorUnidad[String(uid)] || SIN_GRUPO;
+}
+
+function unidadEnGrupoFiltro(uid) {
+    if (!GRUPOS_HOME || gruposFiltro === null) return true;
+    return !!gruposFiltro[grupoDeUnidad(normalizarUnidadId(uid))];
+}
+
+function escHtmlGrupo(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+}
+
+// Reordena #ul_unidades en secciones por grupo (orden del grupo; "Sin grupo" al final) con un
+// encabezado por sección. Los encabezados son <div> (no <li>) para que el código que recorre
+// '#ul_unidades li' siga viendo solo unidades.
+function agruparListaUnidades() {
+    if (!GRUPOS_HOME) return;
+    var ul = document.getElementById('ul_unidades');
+    if (!ul) return;
+    var viejos = ul.querySelectorAll('.grupo-header');
+    for (var k = 0; k < viejos.length; k++) viejos[k].parentNode.removeChild(viejos[k]);
+
+    var porGrupo = {};
+    var hijos = Array.prototype.slice.call(ul.children);
+    hijos.forEach(function (li) {
+        if (li.tagName !== 'LI' || !li.id) return;
+        var gid = grupoDeUnidad(li.id);
+        (porGrupo[gid] = porGrupo[gid] || []).push(li);
+    });
+
+    GRUPOS_HOME.map(function (g) { return g.id; }).concat([SIN_GRUPO]).forEach(function (gid) {
+        var items = porGrupo[gid];
+        if (!items || !items.length) return;
+        var g = gruposPorId[gid];
+        var h = document.createElement('div');
+        h.className = 'grupo-header' + (gruposColapsados[gid] ? ' colapsado' : '');
+        h.setAttribute('data-grupo', gid);
+        h.style.borderLeftColor = g.color;
+        h.title = g.descripcion ? g.descripcion : '';
+        h.innerHTML = '<i class="fa fa-chevron-down grupo-chevron"></i> ' +
+            '<span class="grupo-dot" style="background:' + escHtmlGrupo(g.color) + '"></span>' +
+            '<span class="grupo-nombre">' + escHtmlGrupo(g.nombre) + '</span> ' +
+            '<span class="badge grupo-cant">' + items.length + '</span>';
+        ul.appendChild(h);
+        items.forEach(function (li) {
+            li.setAttribute('data-grupo', gid);
+            li.classList.toggle('grupo-colapsado', !!gruposColapsados[gid]);
+            ul.appendChild(li);
+        });
+    });
+    actualizarConteoGrupos();
+}
+
+// Cantidad de unidades visibles (respeta la búsqueda) en el encabezado de cada grupo.
+function actualizarConteoGrupos() {
+    if (!GRUPOS_HOME) return;
+    var ul = document.getElementById('ul_unidades');
+    if (!ul) return;
+    var headers = ul.querySelectorAll('.grupo-header');
+    for (var i = 0; i < headers.length; i++) {
+        var gid = headers[i].getAttribute('data-grupo');
+        var lis = ul.querySelectorAll('li[data-grupo="' + gid + '"]');
+        var n = 0;
+        for (var j = 0; j < lis.length; j++) if (lis[j].style.display !== 'none') n++;
+        var b = headers[i].querySelector('.grupo-cant');
+        if (b) b.textContent = String(n);
+        headers[i].style.display = n ? '' : 'none';
+    }
+}
+
+function toggleGrupoLista(gid) {
+    gruposColapsados[gid] = !gruposColapsados[gid];
+    var ul = document.getElementById('ul_unidades');
+    var h = ul.querySelector('.grupo-header[data-grupo="' + gid + '"]');
+    if (h) h.classList.toggle('colapsado', !!gruposColapsados[gid]);
+    var lis = ul.querySelectorAll('li[data-grupo="' + gid + '"]');
+    for (var i = 0; i < lis.length; i++) lis[i].classList.toggle('grupo-colapsado', !!gruposColapsados[gid]);
+}
+
+$(document).on('click', '#ul_unidades .grupo-header', function () {
+    toggleGrupoLista(this.getAttribute('data-grupo'));
+});
 
 function iniciarSSEGlobal() {
     if (SSE_CONNECTED) return;
@@ -2424,6 +2563,7 @@ function refreshContadoresEstadoUnidades() {
     if (ee) ee.textContent = String(nE);
     var en = document.getElementById('cantidad_no');
     if (en) en.textContent = String(nNo);
+    actualizarConteoGrupos();
 }
 
 // Buscar el <li> de la unidad en la lista lateral y actualizar sus campos.
@@ -2746,6 +2886,8 @@ function updateUnidadInList(unidad, opts) {
         li.className = 'list-group-item';
         li.id = unidad._id;
         ul.prepend(li);
+        // Con grupos: la fila nueva va a la sección de su grupo
+        if (GRUPOS_HOME) agruparListaUnidades();
     }
 
     li.innerHTML = html;
@@ -2949,6 +3091,26 @@ function iniciarVerificadorNoEnviaTrama() {
         $('#ruta_general').select2({
             width: '100%',
         });
+
+        // Filtro por grupo: lista y mapa muestran solo las unidades de los grupos elegidos.
+        if ($('#grupo_filtro').length) {
+            $('#grupo_filtro').select2({
+                width: '100%',
+                language: { noResults: function () { return 'Sin resultados'; } }
+            }).on('change', function () {
+                var vals = $(this).val() || [];
+                gruposFiltro = null;
+                if (vals.length) {
+                    gruposFiltro = {};
+                    vals.forEach(function (v) { gruposFiltro[v] = true; });
+                }
+                for (var i = 0; i < array_marcador.length; i++)
+                    array_marcador[i].setMap(null);
+                array_marcador = [];
+                // Durante la reproducción setUnidadesOnMap no recarga (y dejaría el "cargando" abierto)
+                setUnidadesOnMap('', !estaReproduciendo);
+            });
+        }
 
         $('#ruta').select2({
             width: '100%',
@@ -5080,13 +5242,15 @@ $("#velocimetro").myfunc({divFact:10});
                  $('#progress').modal('hide');
 				for(var j=0;j<data.unidades.length;j++)
 				{
-					if(data.unidades[j].latitud!=null && data.unidades[j].longitud!=null 
+                    // Filtro por grupo: en el mapa solo las unidades de los grupos elegidos
+                    if (!unidadEnGrupoFiltro(data.unidades[j]._id)) continue;
+					if(data.unidades[j].latitud!=null && data.unidades[j].longitud!=null
                         && data.unidades[j].latitud!=undefined && data.unidades[j].longitud!=undefined){
 						setMarcadorUnidad(data.unidades[j],data.array_fechas[j],data.array_fechas[j],0);
                     }
 				}
                 if (load) {
-                    centrarMapaCargaInicialUnidades(data.unidades);
+                    centrarMapaCargaInicialUnidades(data.unidades.filter(function (u) { return unidadEnGrupoFiltro(u._id); }));
                 }
 
 			}, "json");
@@ -5309,6 +5473,8 @@ $("#velocimetro").myfunc({divFact:10});
             
             for (var i = 0, len = data.unidades.length; i < len; i++)
             {
+                // Filtro por grupo: las unidades de otros grupos no se listan
+                if (!unidadEnGrupoFiltro(data.unidades[i]._id)) continue;
                 fecha_gps=' - ';
                 voltaje=' - ';
                 var fechaGpsRawUnidad = null;
@@ -5570,6 +5736,15 @@ $("#velocimetro").myfunc({divFact:10});
             $('#cantidad_movimiento').text(unidad_movimiento);
             $('#cantidad_e').text(unidad_e);
             $('#cantidad_stop').text(unidad_stop);
+
+            if (GRUPOS_HOME) {
+                // Total solo de las unidades listadas (con filtro por grupo puede ser menor)
+                var _totalVisibles = unidad_no + unidad_movimiento + unidad_e + unidad_stop;
+                $('#cantidad').text(_totalVisibles);
+                if (_totalVisibles === 0)
+                    div_mensaje.append('<div class="alert alert-info"> <strong>No hay unidades en los grupos seleccionados.</strong> </div>');
+                agruparListaUnidades();
+            }
 
             // Forzar fetch inmediato de meta (tiempo_power, bolt_activo, ruta, etc.)
             // limpiando la caché de las unidades recién pintadas para ignorar el TTL.

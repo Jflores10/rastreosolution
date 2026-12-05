@@ -20,6 +20,7 @@ function editarCooperativa(url)
     let distancia_haversine = document.getElementById('distancia_haversine');
     let trafico = document.getElementById('trafico');
     let direcciones_tiempo_real = document.getElementById('direcciones_tiempo_real');
+    let maneja_grupos = document.getElementById('maneja_grupos');
     let despacho_whatsapp = document.getElementById('despacho_whatsapp');
     let dia_inicial = document.getElementById('dia_inicial');
     let hora_sync = document.getElementById('hora_sync');
@@ -42,6 +43,7 @@ function editarCooperativa(url)
         distancia_haversine.checked = data.distancia_haversine??false;
         trafico.checked = data.trafico??false;
         direcciones_tiempo_real.checked = data.direcciones_tiempo_real??false;
+        maneja_grupos.checked = data.maneja_grupos??false;
         despacho_whatsapp.checked = data.despacho_whatsapp??false;
         setFormatosTicket(data.formatos_ticket);
         setFormatoWhatsapp(data.formato_whatsapp);
@@ -79,6 +81,7 @@ function crearCooperativa(url)
     let distancia_haversine = document.getElementById('distancia_haversine');
     let trafico = document.getElementById('trafico');
     let direcciones_tiempo_real = document.getElementById('direcciones_tiempo_real');
+    let maneja_grupos = document.getElementById('maneja_grupos');
     let despacho_whatsapp = document.getElementById('despacho_whatsapp');
 
 
@@ -108,6 +111,7 @@ function crearCooperativa(url)
         distancia_haversine: distancia_haversine.checked,
         trafico: trafico.checked,
         direcciones_tiempo_real: direcciones_tiempo_real.checked,
+        maneja_grupos: maneja_grupos.checked,
         despacho_whatsapp: despacho_whatsapp.checked,
         formatos_ticket: getFormatosTicket(),
         formato_whatsapp: $('#formato_whatsapp').val(),
@@ -151,6 +155,7 @@ function actualizarCooperativa(url)
     let distancia_haversine = document.getElementById('distancia_haversine');
     let trafico = document.getElementById('trafico');
     let direcciones_tiempo_real = document.getElementById('direcciones_tiempo_real');
+    let maneja_grupos = document.getElementById('maneja_grupos');
     let despacho_whatsapp = document.getElementById('despacho_whatsapp');
 
     let dia_inicial = document.getElementById('dia_inicial');
@@ -178,6 +183,7 @@ function actualizarCooperativa(url)
         distancia_haversine: distancia_haversine.checked,
         trafico: trafico.checked,
         direcciones_tiempo_real: direcciones_tiempo_real.checked,
+        maneja_grupos: maneja_grupos.checked,
         despacho_whatsapp: despacho_whatsapp.checked,
         formatos_ticket: getFormatosTicket(),
         formato_whatsapp: $('#formato_whatsapp').val(),
@@ -326,6 +332,7 @@ function cleanForm() {
     document.getElementById('redondear_tiempos_atraso').checked = false;
     document.getElementById('pto_bloques').checked = false;
     document.getElementById('direcciones_tiempo_real').checked = false;
+    document.getElementById('maneja_grupos').checked = false;
     document.getElementById('despacho_whatsapp').checked = false;
     setFormatosTicket([1]);
     setFormatoWhatsapp(1);

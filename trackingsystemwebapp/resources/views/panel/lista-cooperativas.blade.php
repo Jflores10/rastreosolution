@@ -234,6 +234,14 @@ Cooperativas
                 <div class="form-group">
                     <div class="checkbox">
                         <label>
+                            <input type="checkbox" name="maneja_grupos" id="maneja_grupos" /> Organizar unidades por grupos
+                        </label>
+                    </div>
+                    <small class="text-muted">En el mapa principal la lista de unidades se agrupa y se puede filtrar por grupo (se configuran en Unidades &gt; Grupos).</small>
+                </div>
+                <div class="form-group">
+                    <div class="checkbox">
+                        <label>
                             <input type="checkbox" name="despacho_whatsapp" id="despacho_whatsapp" /> Habilitar envío de despacho por WhatsApp
                         </label>
                     </div>

@@ -96,6 +96,10 @@ Route::group(['middleware' => ['auth', 'usuario']], function () {
     });
     Route::resource('unidades', 'UnidadController');
 
+    // Grupos de unidades por cooperativa (cooperativas con "maneja_grupos")
+    Route::get('grupos/unidades/{cooperativa}', 'GrupoController@unidades');
+    Route::resource('grupos', 'GrupoController', ['except' => ['create', 'edit']]);
+
     Route::group(['prefix' => 'historico'], function () {
         Route::get('/', 'HistoricoController@index');
     });

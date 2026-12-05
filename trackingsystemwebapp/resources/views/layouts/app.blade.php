@@ -99,6 +99,9 @@
                       @if(Auth::user()->tipo_usuario->valor=='1' || Auth::user()->tipo_usuario->valor=='2' || Auth::user()->tipo_usuario->valor=='4'  || Auth::user()->tipo_usuario->valor=='5')
                          <li><a href="{{ url('/unidades') }}">Ver listado</a></li>
                       @endif
+                      @if(Auth::user()->tipo_usuario->valor=='1' || Auth::user()->tipo_usuario->valor=='2')
+                        <li><a href="{{ url('/grupos') }}">Grupos</a></li>
+                      @endif
                       @if(Auth::user()->tipo_usuario->valor=='1' || Auth::user()->tipo_usuario->valor=='2' || Auth::user()->tipo_usuario->valor=='4'  || Auth::user()->tipo_usuario->valor=='5')
                         <li><a href="{{ url('/historico') }}">Ver histórico</a></li>
                         <li><a href="{{ route('velocidad.index') }}">Reporte de velocidades</a></li>

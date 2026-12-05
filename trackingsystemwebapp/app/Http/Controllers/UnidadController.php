@@ -156,6 +156,9 @@ class UnidadController extends Controller
             $unidad->imei = $request->input('imei');
             $unidad->placa = $request->input('placa');
             $unidad->descripcion = $request->input('descripcion');
+            // Los grupos son por cooperativa: al cambiar de cooperativa la unidad sale de su grupo
+            if ((string) $unidad->cooperativa_id !== (string) $request->input('cooperativa_id') && $unidad->grupo_id)
+                $unidad->unset('grupo_id');
             $unidad->cooperativa_id = $request->input('cooperativa_id');
             $unidad->tipo_unidad_id = $request->input('tipo_unidad_id');
             $unidad->marca = $request->input('marca');
