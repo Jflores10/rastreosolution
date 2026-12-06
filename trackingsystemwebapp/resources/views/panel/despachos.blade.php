@@ -461,7 +461,7 @@
                                 <label>Cooperativa</label>
                                 <select autofocus class="form-control" id="cooperativa" name="cooperativa">
                                     @foreach ($cooperativas as $cooperativa)
-                                        <option value="{{ $cooperativa->_id }}" data-whatsapp="{{ $cooperativa->despacho_whatsapp === true ? 1 : 0 }}">{{ $cooperativa->descripcion }}</option>
+                                        <option value="{{ $cooperativa->_id }}" data-whatsapp="{{ $cooperativa->despacho_whatsapp === true ? 1 : 0 }}" data-contador-manual="{{ $cooperativa->contador_manual === true ? 1 : 0 }}">{{ $cooperativa->descripcion }}</option>
                                     @endforeach
                                 </select>
                             </div>
@@ -502,6 +502,13 @@
                                 <input placeholder="HH:mm" autocomplete="off" autocorrect="off" class="form-control"
                                     type="time" id="hora" />
                                 <span class="help-block" id="span_hora"></span>
+                            </div>
+                            {{-- Solo visible si la cooperativa tiene "Registrar contador manual al crear despachos" --}}
+                            <div id="div_contador_manual" class="form-group" style="display:none;">
+                                <label for="contador_manual"><i class="fa fa-users"></i> Contador manual</label>
+                                <input type="number" class="form-control" autocomplete="off" min="0" step="1"
+                                    name="contador_manual" id="contador_manual" placeholder="Ej. 125430" />
+                                <span class="help-block" id="span_contador_manual"></span>
                             </div>
                             {{-- Solo visible si la cooperativa tiene habilitado el envío de despacho por WhatsApp --}}
                             <div id="div_whatsapp_numero" class="form-group" style="display:none;">
@@ -568,6 +575,11 @@
                                 <label><i class="fa fa-clock-o"></i> Hora</label>
                                 <input class="form-control" autocomplete="off" autocorrect="off"
                                     name="hora_warning" id="hora_warning" readonly />
+                            </div>
+                            <div id="div_contador_manual_warning" class="form-group" style="display:none;">
+                                <label><i class="fa fa-users"></i> Contador manual</label>
+                                <input class="form-control" autocomplete="off" autocorrect="off"
+                                    name="contador_manual_warning" id="contador_manual_warning" readonly />
                             </div>
                         </div>
                     </div>
@@ -943,6 +955,9 @@
             $('#btn_crear_enviar').toggle(conWhatsapp);
             $('#div_whatsapp_warning').toggle(conWhatsapp);
             $('#whatsapp_warning').val($.trim($('#whatsapp_numero').val()) || 'Sin número');
+            var conContadorManual = usaContadorManual();
+            $('#div_contador_manual_warning').toggle(conContadorManual);
+            $('#contador_manual_warning').val($.trim($('#contador_manual').val()) || 'Sin contador');
             $('#btn_crear, #btn_crear_enviar').prop('disabled', false);
             $('#despacho_notificacion').modal('show');
         }
@@ -982,12 +997,17 @@
             $('#span_conductor').empty();
             $('#span_unidad').empty();
             $('#span_ruta').empty();
-            $.post(url, {
+            $('#div_contador_manual').removeClass('has-error');
+            $('#span_contador_manual').empty();
+            var params = {
                 unidad: unidad.value,
                 conductor: conductor.value,
                 ruta: ruta.value,
                 fecha: fecha.value + ' ' + $('#hora').val()
-            }, function(data) {
+            };
+            if (usaContadorManual())
+                params.contador_manual = $.trim($('#contador_manual').val());
+            $.post(url, params, function(data) {
                 if (data.error == true || data.despacho == null)
                     $('#btn_crear, #btn_crear_enviar').prop('disabled', false);
                 if (data.error == true) {
@@ -1006,6 +1026,10 @@
                     if (data.messages.hasOwnProperty('ruta')) {
                         div_ruta.classList.add('has-error');
                         span_ruta.appendChild(document.createTextNode(data.messages.ruta[0]));
+                    }
+                    if (data.messages.hasOwnProperty('contador_manual')) {
+                        $('#div_contador_manual').addClass('has-error');
+                        $('#span_contador_manual').text(data.messages.contador_manual[0]);
                     }
                 } else if (data.despacho != null) {
                     if (enviar) {
@@ -1492,6 +1516,17 @@
             $('#div_whatsapp_numero').toggle($('#cooperativa option:selected').data('whatsapp') == 1);
         }
 
+        // Campo "Contador manual": solo si la cooperativa tiene "Registrar contador manual al crear despachos".
+        function usaContadorManual() {
+            return $('#cooperativa option:selected').data('contador-manual') == 1;
+        }
+
+        function actualizarContadorManualForm() {
+            $('#div_contador_manual').toggle(usaContadorManual()).removeClass('has-error');
+            $('#span_contador_manual').empty();
+            $('#contador_manual').val('');
+        }
+
         // Prellena el celular con el registrado del conductor seleccionado (se puede editar).
         function prellenarWhatsapp() {
             $('#div_whatsapp_numero').removeClass('has-error');
@@ -1636,6 +1671,8 @@
             $('#cooperativa').on('change', actualizarWhatsappForm);
             $('#conductor').on('change', prellenarWhatsapp);
             actualizarWhatsappForm();
+            $('#cooperativa').on('change', actualizarContadorManualForm);
+            actualizarContadorManualForm();
             $('#ruta').chosen({
                 width: '100%'
             });

@@ -38,7 +38,8 @@ class UsuarioController extends Controller
                 'cooperativa_id' => 'nullable',
                 'email' => 'required|unique:users',
                 'telefono' => 'nullable',
-                'correo' => 'nullable|email|max:255'
+                'correo' => 'nullable|email|max:255',
+                'equipo_autorizado' => ['nullable', 'regex:/^[0-9A-Fa-f]{4}[-: ]?[0-9A-Fa-f]{4}[-: ]?[0-9A-Fa-f]{4}$/']
             ]);
             if ($validator->fails())
                 return response()->json(['error' => true, 'messages' => $validator->errors()]);
@@ -58,7 +59,8 @@ class UsuarioController extends Controller
                     'correo' => $request->input('correo'),
                     'telefono' => $request->input('telefono'),
                     'ip' => $request->input('ip'),
-                    'sesion_unica' => $request->input('sesion_unica') ? true : false
+                    'sesion_unica' => $request->input('sesion_unica') ? true : false,
+                    'equipo_autorizado' => EquipoCliente::formatear($request->input('equipo_autorizado'))
                 ]);
                 return response()->json(['error' => false, 'user' => $user]);
             }
@@ -95,6 +97,7 @@ class UsuarioController extends Controller
                 'cooperativa_id' => 'nullable',
                 'email' => 'required',
                 'correo' => 'nullable|email|max:255',
+                'equipo_autorizado' => ['nullable', 'regex:/^[0-9A-Fa-f]{4}[-: ]?[0-9A-Fa-f]{4}[-: ]?[0-9A-Fa-f]{4}$/'],
                 'telefono' => 'nullable'
             ]);
         else
@@ -105,6 +108,7 @@ class UsuarioController extends Controller
                 'cooperativa_id' => 'nullable|exists:cooperativas,_id',
                 'email' => 'required|unique:users',
                 'correo' => 'nullable|email|max:255',
+                'equipo_autorizado' => ['nullable', 'regex:/^[0-9A-Fa-f]{4}[-: ]?[0-9A-Fa-f]{4}[-: ]?[0-9A-Fa-f]{4}$/'],
                 'telefono' => 'nullable'
             ]);
         if ($validator->fails())
@@ -129,6 +133,8 @@ class UsuarioController extends Controller
             // Solo si el formulario lo envía (no altera el valor desde otros formularios)
             if ($request->has('sesion_unica'))
                 $user->sesion_unica = $request->input('sesion_unica') ? true : false;
+            if ($request->exists('equipo_autorizado'))
+                $user->equipo_autorizado = EquipoCliente::formatear($request->input('equipo_autorizado'));
 
             $user->save();
             return response()->json(['error' => false, 'user' => $user]);

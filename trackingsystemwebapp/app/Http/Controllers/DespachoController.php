@@ -2691,7 +2691,11 @@ class DespachoController extends Controller
             'unidad' => 'required|exists:unidads,_id',
             'conductor' => 'required|exists:conductors,_id',
             'ruta' => 'required|exists:rutas,_id',
-            'fecha' => 'required|date'
+            'fecha' => 'required|date',
+            'contador_manual' => 'nullable|integer|min:0'
+        ], [
+            'contador_manual.integer' => 'El contador manual debe ser un número entero.',
+            'contador_manual.min' => 'El contador manual no puede ser negativo.'
         ]);
         if ($validator->fails())
             return response()->json(['error' => true, 'messages' => $validator->errors()]);
@@ -2777,7 +2781,7 @@ class DespachoController extends Controller
                 $indice++;
             }
             $contador = $unidad->contador_total;
-            $despacho = Despacho::create([
+            $datosDespacho = [
                 'unidad_id' => $unidad->_id,
                 'conductor_id' => $data['conductor'],
                 'ruta_id' => $ruta->_id,
@@ -2791,7 +2795,12 @@ class DespachoController extends Controller
                 'creador_id' => Auth::user()->_id,
                 'modificador_id' => Auth::user()->_id,
                 'estado_exportacion' => 'P'
-            ]);
+            ];
+            // Contador manual: solo si la cooperativa tiene "Registrar contador manual al crear despachos".
+            if ($coop != null && $coop->contador_manual === true
+                && isset($data['contador_manual']) && $data['contador_manual'] !== '')
+                $datosDespacho['contador_manual'] = (int) $data['contador_manual'];
+            $despacho = Despacho::create($datosDespacho);
 
             $unidad->update(['sentido' => "i"]);
 

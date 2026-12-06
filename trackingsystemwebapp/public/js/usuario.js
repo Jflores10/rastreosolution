@@ -94,6 +94,7 @@ function editarUsuario(url,url2, tipo_usuario_valor)
         activar_ips.checked = data.activar_ips??false;
          $('#ip').prop('readonly', !activar_ips.checked);
         $('#sesion_unica').prop('checked', !!data.sesion_unica);
+        $('#equipo_autorizado').val(data.equipo_autorizado || '');
        /* if(tipo_usuario_valor=='1')
         {
            
@@ -238,6 +239,7 @@ function crearUsuario(url,id_cooperativa,tipo_usuario_valor)
             estado:"A",
             ip:ip.value,
             sesion_unica: $('#sesion_unica').is(':checked') ? 1 : 0,
+            equipo_autorizado: $.trim($('#equipo_autorizado').val()),
             correo : document.getElementById('correo').value,
             operadora : document.getElementById('operadora').value,
             telefono : document.getElementById('telefono').value
@@ -255,6 +257,7 @@ function crearUsuario(url,id_cooperativa,tipo_usuario_valor)
             opcion:'crear',
             ip:ip.value,
             sesion_unica: $('#sesion_unica').is(':checked') ? 1 : 0,
+            equipo_autorizado: $.trim($('#equipo_autorizado').val()),
             estado:"A",
             correo : document.getElementById('correo').value,
             operadora : document.getElementById('operadora').value,
@@ -337,6 +340,7 @@ function actualizarUsuario(url, id_cooperativa, tipo_usuario_valor)
             telefono : document.getElementById('telefono').value,
             ip:ip.value,
             sesion_unica: $('#sesion_unica').is(':checked') ? 1 : 0,
+            equipo_autorizado: $.trim($('#equipo_autorizado').val()),
             activar_ips: activar_ips
         };
     else
@@ -354,6 +358,7 @@ function actualizarUsuario(url, id_cooperativa, tipo_usuario_valor)
             telefono : document.getElementById('telefono').value,
             ip:ip.value,
             sesion_unica: $('#sesion_unica').is(':checked') ? 1 : 0,
+            equipo_autorizado: $.trim($('#equipo_autorizado').val()),
             activar_ips: activar_ips
         };
     $.post(url, param
@@ -379,6 +384,13 @@ function actualizarUsuario(url, id_cooperativa, tipo_usuario_valor)
 
 function mensajesError(data,div_nombre,span_nombre,div_correo_electronico,span_correo_electronico,div_contraseña,span_contraseña,
                   div_tipo_usuario,span_tipo_usuario,div_cooperativa,span_cooperativa) {
+
+    $('#div-equipo-autorizado').removeClass('has-error');
+    $('#span_equipo_autorizado').empty();
+    if (data.messages.hasOwnProperty('equipo_autorizado')) {
+        $('#div-equipo-autorizado').addClass('has-error');
+        $('#span_equipo_autorizado').html('<strong>Código de equipo no válido. Use el formato XXXX-XXXX-XXXX.</strong>');
+    }
 
     if (data.messages.hasOwnProperty('name')) {
         div_nombre.classList.add('has-error');
@@ -431,6 +443,9 @@ function cleanForm() {
     document.getElementById('ip').value = '';
     document.getElementById('activar_ip').checked=true;
     document.getElementById('sesion_unica').checked=false;
+    document.getElementById('equipo_autorizado').value = '';
+    $('#div-equipo-autorizado').removeClass('has-error');
+    $('#span_equipo_autorizado').empty();
     
 
     var div_cooperativa=  $('#div-cooperativa');

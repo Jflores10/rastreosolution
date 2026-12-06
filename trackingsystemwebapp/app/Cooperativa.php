@@ -12,8 +12,17 @@ class Cooperativa extends Moloquent
         'importador_despachos', 'finalizacion_automatica',
         'redondear_tiempos_atraso', 'tolerancia_buffer_minutos','pto_bloques','dia_inicial','hora_sync','distancia_haversine','trafico',
         'direcciones_tiempo_real', 'despacho_whatsapp', 'formatos_ticket', 'formato_whatsapp',
-        'maneja_grupos'
+        'maneja_grupos', 'ocultar_contador_diario', 'contador_manual'
     ];
+
+    // true si la cooperativa tiene marcado "Ocultar contador diario" (mapa principal).
+    public static function ocultaContadorDiario($cooperativaId)
+    {
+        if (empty($cooperativaId))
+            return false;
+        $cooperativa = self::find($cooperativaId, ['ocultar_contador_diario']);
+        return $cooperativa != null && $cooperativa->ocultar_contador_diario === true;
+    }
 
     // Formatos de ticket del botón "Imprimir" (ver public/js/tickets-despacho.js).
     const FORMATOS_TICKET = [1, 2, 3];

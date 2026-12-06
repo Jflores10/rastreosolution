@@ -12,11 +12,11 @@ class User extends Authenticatable
     protected $fillable = [
         'name', 'email', 'password','tipo_usuario_id','correo', 'operadora', 'telefono',
         'creador_id', 'modificador_id','estado', 'cooperativa_id', 'unidades_id',
-        'unidades_pertenecientes','ip','activar_ips','sesion_unica'
+        'unidades_pertenecientes','ip','activar_ips','sesion_unica','equipo_autorizado'
     ];
 
     protected $hidden = [
-        'password', 'remember_token', 'sesion_token',
+        'password', 'remember_token', 'sesion_token', 'sesion_id',
     ];
 
     public function tipo_usuario()

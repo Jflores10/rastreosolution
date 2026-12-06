@@ -213,7 +213,21 @@
                                     <input type="checkbox" id="sesion_unica" name="sesion_unica" style="margin-right:3px;">
                                     <strong>Sesión única</strong> (un solo dispositivo a la vez)
                                 </label>
-                                <p class="help-block" style="margin-top:0; font-size:12px;">Si el usuario inicia sesión en otra computadora o celular, se cerrará la sesión del dispositivo anterior.</p>
+                                <p class="help-block" style="margin-top:0; font-size:12px;">Mientras el usuario tenga una sesión abierta, no podrá iniciar sesión en otra computadora o celular hasta que cierre sesión en el dispositivo actual.</p>
+                            </div>
+
+                            <div class="form-group" id="div-equipo-autorizado">
+                                <label for="equipo_autorizado">Código de equipo autorizado</label>
+                                <div class="input-group">
+                                    <input name="equipo_autorizado" id="equipo_autorizado" class="form-control" type="text"
+                                        maxlength="14" autocomplete="off" placeholder="XXXX-XXXX-XXXX (opcional)" style="text-transform:uppercase;" />
+                                    <span class="input-group-btn">
+                                        <button class="btn btn-default" type="button" title="Usar el código del equipo donde está ahora"
+                                            onclick="$('#equipo_autorizado').val('{{ \App\EquipoCliente::codigo(request()) }}');">Este equipo</button>
+                                    </span>
+                                </div>
+                                <span class="help-block" id="span_equipo_autorizado"></span>
+                                <p class="help-block" style="margin-top:0; font-size:12px;">Si se ingresa, el usuario solo podrá iniciar sesión desde ese computador. El código aparece en la pantalla de inicio de sesión de cada equipo. Déjelo vacío para no restringir.</p>
                             </div>
 
                     

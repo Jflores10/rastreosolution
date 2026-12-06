@@ -240,6 +240,20 @@ Cooperativas
                 <div class="form-group">
                     <div class="checkbox">
                         <label>
+                            <input type="checkbox" name="ocultar_contador_diario" id="ocultar_contador_diario" /> Ocultar contador diario
+                        </label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <div class="checkbox">
+                        <label>
+                            <input type="checkbox" name="contador_manual" id="contador_manual" /> Registrar contador manual al crear despachos
+                        </label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <div class="checkbox">
+                        <label>
                             <input type="checkbox" name="despacho_whatsapp" id="despacho_whatsapp" /> Habilitar envío de despacho por WhatsApp
                         </label>
                     </div>

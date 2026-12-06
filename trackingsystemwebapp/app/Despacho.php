@@ -11,7 +11,7 @@ class Despacho extends Model
         'ruta_id', 'unidad_id', 'conductor_id', 'fecha', 'estado', 'contador_inicial',
         'contador_final', 'puntos_control', 'contador_ayer', 'marcas', 'multa', 'salida', 'error_ATM',
         'corte_tubo', 'creador_id', 'modificador_id', 'fecha_exportacion', 'estado_exportacion', 'coord_corte_tubo',
-        'fecha_exportado', 'motivo_cancelar','recalculo_id','end_id'
+        'fecha_exportado', 'motivo_cancelar','recalculo_id','end_id', 'contador_manual'
     ];
 
     public function getPuntosControlAttribute($value)

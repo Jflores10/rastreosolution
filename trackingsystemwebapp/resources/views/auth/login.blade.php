@@ -55,6 +55,11 @@
                                 Iniciar sesión
                             </button>
                         </div>
+                        @if (!empty($codigoEquipo))
+                            <div class="form-group text-center text-muted" style="font-size: 11px;">
+                                Código de este equipo: <strong>{{ $codigoEquipo }}</strong>
+                            </div>
+                        @endif
                         <div class="form-group text-center">
                             Desarrollado por <a href="">Infinity Solutions</a>
                         </div>

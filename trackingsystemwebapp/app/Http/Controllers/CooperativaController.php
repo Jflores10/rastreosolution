@@ -72,6 +72,8 @@ class CooperativaController extends Controller
                 'trafico' => $request->input('trafico') == 'true'?true:false,
                 'direcciones_tiempo_real' => $request->input('direcciones_tiempo_real') == 'true'?true:false,
                 'maneja_grupos' => $request->input('maneja_grupos') == 'true'?true:false,
+                'ocultar_contador_diario' => $request->input('ocultar_contador_diario') == 'true'?true:false,
+                'contador_manual' => $request->input('contador_manual') == 'true'?true:false,
                 'despacho_whatsapp' => $request->input('despacho_whatsapp') == 'true'?true:false,
                 'formatos_ticket' => Cooperativa::normalizarFormatosTicket($request->input('formatos_ticket')),
                 'formato_whatsapp' => Cooperativa::normalizarFormatoWhatsapp($request->input('formato_whatsapp'),
@@ -133,6 +135,8 @@ class CooperativaController extends Controller
             $cooperativa->trafico = $request->input('trafico') == 'true'?true:false;
             $cooperativa->direcciones_tiempo_real = $request->input('direcciones_tiempo_real') == 'true'?true:false;
             $cooperativa->maneja_grupos = $request->input('maneja_grupos') == 'true'?true:false;
+            $cooperativa->ocultar_contador_diario = $request->input('ocultar_contador_diario') == 'true'?true:false;
+            $cooperativa->contador_manual = $request->input('contador_manual') == 'true'?true:false;
             $cooperativa->despacho_whatsapp = $request->input('despacho_whatsapp') == 'true'?true:false;
             $cooperativa->formatos_ticket = Cooperativa::normalizarFormatosTicket($request->input('formatos_ticket'));
             $cooperativa->formato_whatsapp = Cooperativa::normalizarFormatoWhatsapp($request->input('formato_whatsapp'),
