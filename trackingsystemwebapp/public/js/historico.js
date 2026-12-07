@@ -32,6 +32,34 @@ function llenarUnidades(url, tipo_usuario_valor, id_cooperativa) {
     }, "json");
 }
 
+// Evento "Contador manual": solo las unidades con despachos donde se ingresó el contador manual.
+function llenarUnidadesContadorManual(url, cooperativa_id) {
+    var div_unidad = $('#div-unidad');
+    div_unidad.empty();
+
+    $.post(url, {
+        cooperativa_id: cooperativa_id,
+        opcion: 'getUnidadesContadorManual'
+    }, function (data) {
+        if ($('#evento').val() !== 'CMANUAL') return; // cambió el evento mientras cargaba
+        div_unidad.empty().append(
+            '<label for="unidad_id">Unidad</label>' +
+            '<select class="form-control" id="unidad_id" name="unidad_id">' +
+            ' <option value="" disabled selected hidden>' +
+            (data.unidades.length ? 'Seleccione...' : 'Sin despachos con contador manual') + '</option>' +
+            ' </select>' +
+            ' <span class="help-block" id="span_unidad"></span>'
+        );
+        var select = $('#unidad_id');
+        for (var i = 0, len = data.unidades.length; i < len; i++)
+            select.append($('<option>', { value: data.unidades[i]._id, text: data.unidades[i].descripcion }));
+
+        select.chosen({
+            width: '100%'
+        });
+    }, "json");
+}
+
 function llenarUnidadesSocio(unidades_id, unidades_descripcion) {
     var div_unidad = $('#div-unidad');
     div_unidad.empty();
@@ -65,7 +93,7 @@ var HV_COLUMNAS = [
     { titulo: 'Latitud', ancho: 110 }, { titulo: 'Longitud', ancho: 110 },
     { titulo: 'Odometro', ancho: 100 }, { titulo: 'Ubicación', ancho: 320 },
     { titulo: 'Punto cardinal', ancho: 110 }, { titulo: 'Velocidad', ancho: 95 },
-    { titulo: 'Voltaje', ancho: 80 }, { titulo: 'Contador', ancho: 85 },
+    { titulo: 'Voltaje', ancho: 80 }, { titulo: 'Contador', ancho: 85 }, { titulo: 'C. Manual', ancho: 90 },
     { titulo: 'Movimiento', ancho: 100 }
 ];
 var hv = null;          // estado de la búsqueda mostrada
@@ -199,6 +227,7 @@ function hvFilaHtml(item) {
             : '-';
     var celdas = [item.fecha_gps, item.fecha_servidor, item.evento, null, item.latitud, item.longitud,
         item.odometro, item.ubicacion, item.angulo, item.velocidad, item.voltaje, item.contador_total,
+        (item.contador_manual === undefined || item.contador_manual === null) ? '-' : item.contador_manual,
         item.tipo_marcacion];
     var html = '<tr id="' + hvEscapar(item._id) + '" style="height:' + HV_FILA_ALTO + 'px;">';
     celdas.forEach(function (valor, i) {

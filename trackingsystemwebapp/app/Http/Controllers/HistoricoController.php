@@ -13,6 +13,7 @@ use Carbon\Carbon;
 use MongoDB\BSON\UTCDateTime;
 use App\Unidad;
 use MongoDB\BSON\ObjectID;
+use MongoDB\BSON\Regex;
 use Auth;
 use Validator;
 use DateTime;
@@ -1118,6 +1119,10 @@ class HistoricoController extends Controller
             'fecha_puerta_abierta_trasera'=>$f_puerta_abierta_trasera,'fecha_puerta_cerrada_trasera'=>$f_puerta_cerrada_trasera,'array_formatted_address'=>$array_geocode,
             'notificaciones'=>$array_notificaciones,'array_rutas'=>$rutaunidad,'array_bitacora'=>$array_bitacora,"bloque"=>$bloque]);
         }
+        elseif($request->input('opcion')=='getUnidadesContadorManual')
+        {
+            return response()->json(['unidades' => $this->unidadesConContadorManual($request->input('cooperativa_id'))]);
+        }
         elseif($request->input('opcion')=='getHistorico')
         {
 
@@ -1136,11 +1141,18 @@ class HistoricoController extends Controller
                 if ($porPagina < 1 || $porPagina > 200)
                     $porPagina = 50;
 
-                $cursor = $this->consultaHistorico($request)->paginate($porPagina);
+                $esManual = $this->esEventoContadorManual($request);
+                $cursor = ($esManual ? $this->consultaContadorManual($request) : $this->consultaHistorico($request))
+                    ->paginate($porPagina);
                 $contexto = $this->contextoFilasHistorico();
                 $array_historico = [];
                 $tipo = '';
                 foreach ($cursor as $documento) {
+                    if ($esManual) {
+                        $tipo = self::EVENTO_CONTADOR_MANUAL;
+                        array_push($array_historico, $this->filaContadorManual($documento));
+                        continue;
+                    }
                     $tipo = $documento['tipo'];
                     array_push($array_historico, $this->filaHistorico($documento, $request, $contexto));
                 }
@@ -1375,7 +1387,9 @@ class HistoricoController extends Controller
             ->where('fecha_gps', '<=', $fin);
 
         $ev = $request->input('evento');
-        if ($ev != 'T')
+        if (isset(self::EVENTOS_CONTADOR[$ev]))
+            $this->filtrarEventoContador($cursor, $ev);
+        else if ($ev != 'T')
             $cursor->where('tipo', $ev);
 
         // Origen: 1 = BUFF (trama atrasada), 0 = tiempo real, T = todos
@@ -1384,6 +1398,47 @@ class HistoricoController extends Controller
             $cursor->where('isbuff', (int) $origen);
 
         return $cursor->orderBy('fecha_gps', 'asc');
+    }
+
+    // =====================================================================
+    // Eventos de contador por trama. El parseador guarda las tramas GTDAT y GTDTT
+    // en recorridos con tipo GTDAT, y la trama cruda en "trama"; se distinguen por ella:
+    //   CINF = GTDAT (Infinity), CRSC = GTDTT con RSC, CDGT = GTDTT con DGT.
+    // =====================================================================
+    const EVENTOS_CONTADOR = [
+        'CINF' => 'Contador Infinity',
+        'CRSC' => 'Contador RSC',
+        'CDGT' => 'Contador DGT',
+    ];
+
+    private function filtrarEventoContador($cursor, $ev)
+    {
+        $cursor->where('tipo', 'GTDAT');
+        if ($ev === 'CINF') {
+            // Las GTDAT propias (sin trama guardada o con trama que no es GTDTT).
+            $cursor->whereRaw(['trama' => ['$not' => new Regex('GTDTT')]]);
+        } else {
+            $marca = ($ev === 'CRSC') ? 'RSC' : 'DGT';
+            $cursor->whereRaw(['$and' => [
+                ['trama' => new Regex('GTDTT')],
+                ['trama' => new Regex($marca)],
+            ]]);
+        }
+    }
+
+    /** Nombre del evento de contador según la trama guardada, o null si no es de contador. */
+    private function nombreEventoContador($documento)
+    {
+        if ($documento['tipo'] !== 'GTDAT')
+            return null;
+        $trama = isset($documento['trama']) ? (string) $documento['trama'] : '';
+        if (strpos($trama, 'GTDTT') === false)
+            return self::EVENTOS_CONTADOR['CINF'];
+        if (strpos($trama, 'DGT') !== false)
+            return self::EVENTOS_CONTADOR['CDGT'];
+        if (strpos($trama, 'RSC') !== false)
+            return self::EVENTOS_CONTADOR['CRSC'];
+        return 'Contador GTDTT';
     }
 
     /** Memorias compartidas al armar varias filas: direcciones por coordenada y puntos de control. */
@@ -1491,6 +1546,8 @@ class HistoricoController extends Controller
                     $evento = 'Conexion de dispositivo';
                 } else if ($documento["tipo"] == 'GTSOS') {
                     $evento = 'Botón de pánico activado';
+                } else if (($nombreContador = $this->nombreEventoContador($documento)) !== null) {
+                    $evento = $nombreContador;
                 }
             }
         }
@@ -1561,7 +1618,99 @@ class HistoricoController extends Controller
             'odometro' => ($documento["odometro"] != null) ? $documento["odometro"] . ' km' : '-',
             'velocidad' => ($documento["velocidad"] != null) ? $documento["velocidad"] . ' km/h' : '0 km/h',
             'voltaje' => $voltaje,
-            'contador_total' => ($documento["contador_total"] != null) ? $documento["contador_total"] : '-'];
+            'contador_total' => ($documento["contador_total"] != null) ? $documento["contador_total"] : '-',
+            'contador_manual' => '-'];
+    }
+
+    // =====================================================================
+    // Evento "Contador manual": despachos donde se registró el contador manual
+    // (cooperativas con "Registrar contador manual al crear despachos").
+    // =====================================================================
+    const EVENTO_CONTADOR_MANUAL = 'CMANUAL';
+
+    private function esEventoContadorManual(Request $request)
+    {
+        return $request->input('evento') === self::EVENTO_CONTADOR_MANUAL;
+    }
+
+    /** Unidades permitidas de la cooperativa que tienen al menos un despacho con contador manual. */
+    private function unidadesConContadorManual($cooperativaId)
+    {
+        $unidades = Unidad::permitida($cooperativaId)->where('estado', 'A')
+            ->orderBy('descripcion', 'asc')->get(['_id', 'descripcion']);
+        $ids = $unidades->pluck('_id')->map(function ($id) { return (string) $id; })->all();
+        if (empty($ids))
+            return [];
+
+        $conManual = Despacho::raw(function ($coleccion) use ($ids) {
+            return $coleccion->distinct('unidad_id', [
+                'unidad_id' => ['$in' => $ids],
+                'contador_manual' => ['$exists' => true],
+            ]);
+        });
+        $conManual = array_flip(array_map('strval', (array) $conManual));
+
+        return $unidades->filter(function ($unidad) use ($conManual) {
+            return isset($conManual[(string) $unidad->_id]);
+        })->values()->map(function ($unidad) {
+            return ['_id' => (string) $unidad->_id, 'descripcion' => $unidad->descripcion];
+        })->all();
+    }
+
+    /** Despachos de la unidad con contador manual dentro del rango (fecha del despacho). */
+    private function consultaContadorManual(Request $request)
+    {
+        // Misma conversión de fechas que al crear y listar despachos (DespachoController).
+        $ini = new Carbon($request->input('fecha_inicio'));
+        $fin = new Carbon($request->input('fecha_fin'));
+        date_sub($ini, date_interval_create_from_date_string('5 hours'));
+        date_sub($fin, date_interval_create_from_date_string('5 hours'));
+
+        // Solo unidades que el usuario puede ver.
+        $unidad = Unidad::permitida()->where('_id', $request->input('unidad_id'))->first();
+
+        return Despacho::with('ruta', 'conductor')
+            ->where('unidad_id', $unidad != null ? (string) $unidad->_id : '__ninguna__')
+            ->where('contador_manual', 'exists', true)
+            ->where('fecha', '>=', new UTCDateTime($ini->getTimestamp() * 1000))
+            ->where('fecha', '<=', new UTCDateTime($fin->getTimestamp() * 1000))
+            ->orderBy('fecha', 'asc');
+    }
+
+    /** Fila de un despacho con contador manual, con las mismas columnas que el histórico. */
+    private function filaContadorManual($despacho)
+    {
+        $estados = ['P' => 'En curso', 'C' => 'Culminado', 'I' => 'Cancelado'];
+        $evento = 'Despacho';
+        if ($despacho->ruta != null)
+            $evento .= ' ' . $despacho->ruta->descripcion;
+        if ($despacho->conductor != null)
+            $evento .= ' - ' . $despacho->conductor->nombre;
+        if (isset($estados[$despacho->estado]))
+            $evento .= ' (' . $estados[$despacho->estado] . ')';
+
+        $fecha = $despacho->fecha != null ? $despacho->fecha->copy()->addHours(5)->format('d-m-Y H:i:s') : '-';
+        $creado = $despacho->created_at != null ? $despacho->created_at->format('d-m-Y H:i:s') : '-';
+
+        return (Object) [
+            '_id' => $despacho->_id,
+            'fecha_servidor' => $creado,
+            'fecha_gps' => $fecha,
+            'evento' => $evento,
+            'tipo_marcacion' => '-',
+            'isbuff' => null,
+            'ubicacion' => '-',
+            'angulo' => '-',
+            'latitud' => '-',
+            'longitud' => '-',
+            'mileage' => '-',
+            'odometro' => '-',
+            'velocidad' => '-',
+            'voltaje' => '-',
+            // Contador del equipo al crear el despacho, para compararlo con el manual.
+            'contador_total' => $despacho->contador_inicial !== null ? $despacho->contador_inicial : '-',
+            'contador_manual' => $despacho->contador_manual,
+        ];
     }
 
     /**
@@ -1592,16 +1741,18 @@ class HistoricoController extends Controller
             'fecha_gps' => 'Fecha de GPS', 'fecha_servidor' => 'Fecha de servidor', 'evento' => 'Evento',
             'origen' => 'Origen', 'latitud' => 'Latitud', 'longitud' => 'Longitud', 'odometro' => 'Odometro',
             'ubicacion' => 'Ubicación', 'angulo' => 'Punto cardinal', 'velocidad' => 'Velocidad',
-            'voltaje' => 'Voltaje', 'contador_total' => 'Contador', 'tipo_marcacion' => 'Movimiento'
+            'voltaje' => 'Voltaje', 'contador_total' => 'Contador', 'contador_manual' => 'C. Manual',
+            'tipo_marcacion' => 'Movimiento'
         ];
         $esc = function ($valor) {
             return htmlspecialchars((string) $valor, ENT_QUOTES | ENT_XML1, 'UTF-8');
         };
 
-        $consulta = $this->consultaHistorico($request);
+        $esManual = $this->esEventoContadorManual($request);
+        $consulta = $esManual ? $this->consultaContadorManual($request) : $this->consultaHistorico($request);
         $contexto = $this->contextoFilasHistorico();
 
-        $callback = function () use ($consulta, $contexto, $request, $formato, $columnas, $esc, $nombreUnidad) {
+        $callback = function () use ($consulta, $contexto, $request, $formato, $columnas, $esc, $nombreUnidad, $esManual) {
             if ($formato === 'excel') {
                 echo '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">';
                 echo '<head><meta charset="UTF-8"><style>td{mso-number-format:"\@";}</style></head><body>';
@@ -1615,9 +1766,10 @@ class HistoricoController extends Controller
                     '" hasta="' . $esc($request->input('fecha_fin')) . '">' . "\n";
             }
 
-            $consulta->chunk(500, function ($documentos) use ($contexto, $request, $formato, $columnas, $esc) {
+            $consulta->chunk(500, function ($documentos) use ($contexto, $request, $formato, $columnas, $esc, $esManual) {
                 foreach ($documentos as $documento) {
-                    $fila = $this->filaHistorico($documento, $request, $contexto);
+                    $fila = $esManual ? $this->filaContadorManual($documento)
+                        : $this->filaHistorico($documento, $request, $contexto);
                     $fila->origen = ($fila->isbuff === 1) ? 'BUFF' : (($fila->isbuff === 0) ? 'Tiempo real' : '-');
                     if ($formato === 'excel') {
                         echo '<tr>';

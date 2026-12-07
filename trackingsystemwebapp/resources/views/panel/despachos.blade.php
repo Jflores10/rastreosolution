@@ -944,6 +944,18 @@
         }
 
         function alerta_save() {
+            // Contador manual: entero no negativo (o vacío); se valida antes de la confirmación
+            // para que el error quede a la vista en el formulario.
+            $('#div_contador_manual').removeClass('has-error');
+            $('#span_contador_manual').empty();
+            var valorContadorManual = $.trim($('#contador_manual').val());
+            if (usaContadorManual() && (valorContadorManual !== '' && !/^\d+$/.test(valorContadorManual)
+                    || $('#contador_manual')[0].validity.badInput)) {
+                $('#div_contador_manual').addClass('has-error');
+                $('#span_contador_manual').text('Ingrese un número entero mayor o igual a 0.');
+                $('#contador_manual').focus();
+                return;
+            }
             $('#hora_warning').val($('#hora').val());
             $('#fecha_warning').val($('#fecha').val());
             $('#conductor_warning').val($('#conductor option:selected').text());
@@ -1347,6 +1359,8 @@
                     .descripcion) + '</td>');
                 tabla.push('<td>' + new Date(data.fecha).format('d/m/Y') + '</td>');
                 tabla.push('<td><strong>' + data.unidad.descripcion + '</strong></td>');
+                tabla.push('</tr>');
+                tabla.push(ticketFilaContadorManual(data, 3));
                 tabla.push('</tbody>');
                 tabla.push('</table>');
 

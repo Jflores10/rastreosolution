@@ -461,6 +461,17 @@
     #ul_unidades .grupo-header.colapsado .grupo-chevron { transform: rotate(-90deg); }
     #ul_unidades .grupo-header .grupo-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 4px 0 2px; }
     #ul_unidades .grupo-header .badge { float: right; background: #7a8794; }
+    /* Botón "ver en el mapa" (ojo) de cada grupo */
+    #ul_unidades .grupo-header .grupo-ver {
+        float: right; margin: -2px 0 0 6px; padding: 0 7px; height: 20px; line-height: 18px;
+        border: 1px solid #b8c2cc; border-radius: 10px; background: #fff; color: #5b6b7a;
+        font-size: 12px; cursor: pointer;
+    }
+    #ul_unidades .grupo-header .grupo-ver:hover { border-color: #2A62BC; color: #2A62BC; }
+    #ul_unidades .grupo-header .grupo-ver.activo {
+        background: #2A62BC; border-color: #2A62BC; color: #fff; box-shadow: inset 0 1px 2px rgba(0,0,0,.25);
+    }
+    #ul_unidades .grupo-header.fuera-mapa .grupo-nombre { opacity: .55; }
     #ul_unidades li.grupo-colapsado { display: none !important; }
     #address {
         background-color: #fff;
@@ -591,16 +602,6 @@ Dashboard
                   : (Auth::user()->tipo_usuario->valor != 1 ? Auth::user()->cooperativa_id : null);
               $__gruposHome = \App\Grupo::datosHome($__hv2CoopGrupos);
             @endphp
-            @if ($__gruposHome !== null)
-            <div class="form-group rutas-panel">
-              <select class="form-control select2" multiple data-placeholder="Grupos (todos)" id="grupo_filtro">
-                @foreach ($__gruposHome as $__g)
-                  <option value="{{ $__g['id'] }}">{{ $__g['nombre'] }}</option>
-                @endforeach
-                <option value="__sin_grupo__">Sin grupo</option>
-              </select>
-            </div>
-            @endif
 
 
             <div id="div-mensaje" class="mt-2"></div>
@@ -975,7 +976,6 @@ function unidadPerteneceAFiltroRutaActual(uid) {
     if (UNIDADES_PERMITIDAS_SSE !== null && !UNIDADES_PERMITIDAS_SSE[s]) {
         return false;
     }
-    if (!unidadEnGrupoFiltro(s)) return false;
     if (unidadesIdsRutaActual === null) return true;
     return !!unidadesIdsRutaActual[s];
 }
@@ -1053,7 +1053,9 @@ function agruparListaUnidades() {
         h.innerHTML = '<i class="fa fa-chevron-down grupo-chevron"></i> ' +
             '<span class="grupo-dot" style="background:' + escHtmlGrupo(g.color) + '"></span>' +
             '<span class="grupo-nombre">' + escHtmlGrupo(g.nombre) + '</span> ' +
+            '<button type="button" class="grupo-ver"></button>' +
             '<span class="badge grupo-cant">' + items.length + '</span>';
+        pintarBotonVerGrupo(h, gid);
         ul.appendChild(h);
         items.forEach(function (li) {
             li.setAttribute('data-grupo', gid);
@@ -1092,6 +1094,42 @@ function toggleGrupoLista(gid) {
 
 $(document).on('click', '#ul_unidades .grupo-header', function () {
     toggleGrupoLista(this.getAttribute('data-grupo'));
+});
+
+// Botón "ver" (ojo) de cada grupo: los grupos presionados son los únicos que se muestran en el
+// mapa; sin ninguno presionado se muestran todas las unidades. La lista no cambia.
+function pintarBotonVerGrupo(header, gid) {
+    var btn = header.querySelector('.grupo-ver');
+    if (!btn) return;
+    var hayActivos = gruposFiltro !== null;
+    var activo = hayActivos && !!gruposFiltro[gid];
+    btn.classList.toggle('activo', activo);
+    header.classList.toggle('fuera-mapa', hayActivos && !activo);
+    btn.innerHTML = '<i class="fa ' + (hayActivos && !activo ? 'fa-eye-slash' : 'fa-eye') + '"></i>';
+    btn.title = activo ? 'Mostrando este grupo en el mapa (clic para quitarlo)'
+        : 'Ver solo este grupo en el mapa';
+}
+
+function toggleVerGrupo(gid) {
+    var sel = gruposFiltro || {};
+    if (sel[gid]) delete sel[gid];
+    else sel[gid] = true;
+    gruposFiltro = Object.keys(sel).length ? sel : null;
+
+    var headers = document.querySelectorAll('#ul_unidades .grupo-header');
+    for (var i = 0; i < headers.length; i++)
+        pintarBotonVerGrupo(headers[i], headers[i].getAttribute('data-grupo'));
+
+    for (var j = 0; j < array_marcador.length; j++)
+        array_marcador[j].setMap(null);
+    array_marcador = [];
+    // Durante la reproducción setUnidadesOnMap no recarga (y dejaría el "cargando" abierto)
+    setUnidadesOnMap('', !estaReproduciendo);
+}
+
+$(document).on('click', '#ul_unidades .grupo-header .grupo-ver', function (e) {
+    e.stopPropagation(); // no colapsar la sección
+    toggleVerGrupo(this.parentNode.getAttribute('data-grupo'));
 });
 
 function iniciarSSEGlobal() {
@@ -2281,6 +2319,10 @@ function actualizarUnidadRealtime(unidad) {
     if (!uidRt || !unidadPerteneceAFiltroRutaActual(uidRt)) {
         return;
     }
+    // Grupos con el botón "ver" activo: en el mapa solo sus unidades (la lista no cambia).
+    if (!unidadEnGrupoFiltro(uidRt)) {
+        return;
+    }
     unidad._id = uidRt;
 
     // Durante reproducción (play del recorrido), no mover/actualizar marcadores en el mapa por SSE;
@@ -3099,26 +3141,6 @@ function iniciarVerificadorNoEnviaTrama() {
         $('#ruta_general').select2({
             width: '100%',
         });
-
-        // Filtro por grupo: lista y mapa muestran solo las unidades de los grupos elegidos.
-        if ($('#grupo_filtro').length) {
-            $('#grupo_filtro').select2({
-                width: '100%',
-                language: { noResults: function () { return 'Sin resultados'; } }
-            }).on('change', function () {
-                var vals = $(this).val() || [];
-                gruposFiltro = null;
-                if (vals.length) {
-                    gruposFiltro = {};
-                    vals.forEach(function (v) { gruposFiltro[v] = true; });
-                }
-                for (var i = 0; i < array_marcador.length; i++)
-                    array_marcador[i].setMap(null);
-                array_marcador = [];
-                // Durante la reproducción setUnidadesOnMap no recarga (y dejaría el "cargando" abierto)
-                setUnidadesOnMap('', !estaReproduciendo);
-            });
-        }
 
         $('#ruta').select2({
             width: '100%',
@@ -3999,7 +4021,9 @@ $("#velocimetro").myfunc({divFact:10});
             zoomControl: false,
             cameraControl: false,
             fullscreenControl: false,
-            streetViewControl: true
+            streetViewControl: true,
+            // Abajo a la derecha; los botones + / − van debajo (ver configurarControlesMapa)
+            streetViewControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM }
         });
         map.setMapTypeId("OSM");
 
@@ -4326,7 +4350,10 @@ $("#velocimetro").myfunc({divFact:10});
 
         var zoom = document.getElementById('map-ctrl-zoom');
         zoom.style.display = '';
-        map.controls[google.maps.ControlPosition.LEFT_TOP].push(zoom);
+        // Debajo del muñeco de Street View: en RIGHT_BOTTOM los controles se apilan de abajo
+        // hacia arriba y un índice negativo coloca este control antes que los de Google.
+        zoom.index = -1;
+        map.controls[google.maps.ControlPosition.RIGHT_BOTTOM].push(zoom);
 
         // Abrir/cerrar desplegables (solo uno abierto a la vez; clic fuera los cierra)
         $(derecha).on('click', '.map-dd-btn', function (e) {
@@ -5250,7 +5277,7 @@ $("#velocimetro").myfunc({divFact:10});
                  $('#progress').modal('hide');
 				for(var j=0;j<data.unidades.length;j++)
 				{
-                    // Filtro por grupo: en el mapa solo las unidades de los grupos elegidos
+                    // Grupos con el botón "ver" activo: en el mapa solo sus unidades
                     if (!unidadEnGrupoFiltro(data.unidades[j]._id)) continue;
 					if(data.unidades[j].latitud!=null && data.unidades[j].longitud!=null
                         && data.unidades[j].latitud!=undefined && data.unidades[j].longitud!=undefined){
@@ -5481,8 +5508,6 @@ $("#velocimetro").myfunc({divFact:10});
             
             for (var i = 0, len = data.unidades.length; i < len; i++)
             {
-                // Filtro por grupo: las unidades de otros grupos no se listan
-                if (!unidadEnGrupoFiltro(data.unidades[i]._id)) continue;
                 fecha_gps=' - ';
                 voltaje=' - ';
                 var fechaGpsRawUnidad = null;

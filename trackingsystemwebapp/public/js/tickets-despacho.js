@@ -23,6 +23,15 @@ function ticketToFloat(value) {
     return (value == '' || isNaN(value)) ? 0 : parseFloat(value);
 }
 
+// Fila "C. Manual" del ticket: solo si en el despacho se ingresó el contador manual
+// (cooperativas con "Registrar contador manual al crear despachos").
+function ticketFilaContadorManual(data, colspan) {
+    if (data == null || data.contador_manual === undefined || data.contador_manual === null || data.contador_manual === '')
+        return '';
+    return '<tr><td' + (colspan ? ' colspan="' + colspan + '"' : '') + '><strong>C. Manual: ' +
+        $('<div>').text(String(data.contador_manual)).html() + '</strong></td></tr>';
+}
+
 // Formatos habilitados para la cooperativa (por defecto Formato 1).
 function formatosTicketCooperativa(coopId) {
     var mapa = (window.TICKETS_CONFIG && window.TICKETS_CONFIG.formatos) || {};
@@ -134,6 +143,7 @@ function imprimirFormato1(id, destino) {
             // .contador_inicial : '-') + '</td>');
             tabla.push('</tr>');
         }
+        tabla.push(ticketFilaContadorManual(data, 2));
         tabla.push('</table>');
         tabla.push('<table style="width:100%; text-align:center;">');
         if (data.unidad.cooperativa_id == '5829c7407aea9111257dd831') //NUEVO ECUADOR
@@ -287,6 +297,8 @@ function imprimirFormato2(id, destino) {
             .descripcion) + '</td>');
         tabla.push('<td>' + new Date(data.fecha).format('d/m/Y') + '</td>');
         tabla.push('<td><strong>' + data.unidad.descripcion + '</strong></td>');
+        tabla.push('</tr>');
+        tabla.push(ticketFilaContadorManual(data, 3));
         tabla.push('</tbody>');
         tabla.push('</table>');
 
@@ -578,6 +590,7 @@ function imprimirFormato3(id, destino) {
         //     .contador_inicial : '-') + '/' + ((data.primero != null) ? data.primero
         //     .contador_inicial : '-') + '</td>');
         // tabla.push('</tr>');
+        tabla.push(ticketFilaContadorManual(data));
         tabla.push('<tr>');
         tabla.push('</tr>');
         tabla.push('</table>');

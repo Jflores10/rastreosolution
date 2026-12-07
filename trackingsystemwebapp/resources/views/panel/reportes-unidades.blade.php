@@ -22,7 +22,7 @@ Reportes
             <form class="form-inline">
                 <div class="form-group" id="div-cooperativa">
                     <label for="cooperativa_id">Cooperativa</label>
-                    <select class="form-control" id="cooperativa_id" name="cooperativa_id" onchange="llenarUnidades('{{url('/historicos')}}','1',null);">
+                    <select class="form-control" id="cooperativa_id" name="cooperativa_id" onchange="cargarUnidadesSegunEvento();">
                         <option value="" disabled selected hidden>Seleccione...</option>
                         @if(!isset($cooperativa))
                             @foreach ($cooperativas as $cooperativa_id)
@@ -47,6 +47,10 @@ Reportes
                         <option value="GTSOS">Pánico</option>
                         <option value="GTIGF">Desconexion Dispositivo</option>
                         <option value="GTIGN">Conexion Dispositivo</option>
+                        <option value="CMANUAL">Contador manual</option>
+                        <option value="CINF">Contador Infinity</option>
+                        <option value="CRSC">Contador RSC</option>
+                        <option value="CDGT">Contador DGT</option>
                     </select>
                 </div>
 
@@ -143,6 +147,26 @@ Reportes
         @if(!isset($cooperativa))
             $('#cooperativa_id').chosen({ width : '100%' });
         @endif
+
+        // Unidades según el evento: "Contador manual" lista solo las unidades con despachos
+        // donde se ingresó el contador manual; el resto de eventos, la lista normal.
+        function cargarUnidadesSegunEvento() {
+            var tipo = '{{$tipo_usuario_valor}}';
+            var coop = (tipo == '1') ? $('#cooperativa_id').val() : id_cooperativa;
+            if ($('#evento').val() === 'CMANUAL') {
+                // El superadmin debe elegir la cooperativa; al resto el servidor les aplica la suya.
+                if (tipo == '1' && !coop) $('#div-unidad').empty();
+                else llenarUnidadesContadorManual('{{url('/historicos')}}', coop);
+            } else if (tipo == '1') {
+                if (coop) llenarUnidades('{{url('/historicos')}}', '1', null);
+                else $('#div-unidad').empty();
+            } else if (tipo == '4' || tipo == '5') {
+                llenarUnidadesSocio(array_id, array_descripcion);
+            } else if (tipo == '2') {
+                llenarUnidades('{{url('/historicos')}}', '2', id_cooperativa);
+            }
+        }
+        $('#evento').on('change', cargarUnidadesSegunEvento);
 
         $('#fecha_inicio').datetimepicker();
         $('#fecha_fin').datetimepicker();
