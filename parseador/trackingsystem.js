@@ -2461,6 +2461,41 @@ function onClientConnected(socket) {
           return { contador_inicial: inicial, contador_diario: base + parcial, contador_diario_base: base, reinicioAuto: false };
         };
 
+        /**
+         * Guarda en recorridos la lectura de contador GTDAT (evento "Contador Infinity" del histórico),
+         * con los mismos campos que GTDTT. El sensor de la trama lleva la lectura; los otros, el total
+         * de la unidad. Un máximo erróneo (total lejos del máximo) no se guarda como lectura: queda el
+         * total de la unidad. La trama original va en "trama".
+         */
+        const insertarRecorridoGtdat = function (unidad, lectura, tag) {
+          const campo = tag === 'P2' ? 'contador_total_sensor_2' : (tag === 'P3' ? 'contador_total_sensor_3' : 'contador_total');
+          const totales = {
+            contador_total: toInteger(unidad.contador_total) || 0,
+            contador_total_sensor_2: toInteger(unidad.contador_total_sensor_2) || 0,
+            contador_total_sensor_3: toInteger(unidad.contador_total_sensor_3) || 0
+          };
+          const lim = limiteHardwarePorTag(tag);
+          const cercaDelMaximo = totales[campo] > 0 && lim - totales[campo] <= MARGEN_HASTA_MAXIMO;
+          if (lectura !== lim || cercaDelMaximo) totales[campo] = lectura;
+
+          dbTrackingSystem.collection('recorridos').insertOne({
+            imei: data[imei],
+            tipo: GTDAT,
+            unidad_id: unidad._id,
+            velocidad: unidad.velocidad_actual,
+            angulo: unidad.angulo,
+            longitud: unidad.longitud,
+            latitud: unidad.latitud,
+            fecha_gps: /^[0-9]{14}$/.test(data[sentTime]) ? moment(data[sentTime], DEVICE_DATE_FORMAT).toDate() : new Date(),
+            fecha: new Date(),
+            contador_total: totales.contador_total,
+            contador_total_sensor_2: totales.contador_total_sensor_2,
+            contador_total_sensor_3: totales.contador_total_sensor_3,
+            isbuff: isBuffMessage ? 1 : 0,
+            trama: message
+          }, { writeConcern: { w: 0 } });
+        };
+
         let puerta1, puerta2, puerta3;
 
         if (data[flag] === '>PC' || data[flag] === '>PC3') {
@@ -2475,6 +2510,7 @@ function onClientConnected(socket) {
                   if (!isBuffMessage && lecturaContador > limiteHardwarePorTag(tag)) console.log(`[contador-debug] GTDAT imei=${document.imei} sensor=${tag} lectura=${lecturaContador} descartada (mayor al máximo ${limiteHardwarePorTag(tag)})`);
                   return;
                 }
+                insertarRecorridoGtdat(document, lecturaContador, tag);
 
                 let contador_diario = 0;
                 let contador_inicial = null;
@@ -2569,6 +2605,7 @@ function onClientConnected(socket) {
                     if (!isBuffMessage && lecturaContador > limiteHardwarePorTag(tag)) console.log(`[contador-debug] GTDAT imei=${document.imei} sensor=${tag} lectura=${lecturaContador} descartada (mayor al máximo ${limiteHardwarePorTag(tag)})`);
                     return;
                   }
+                  insertarRecorridoGtdat(document, lecturaContador, tag);
 
                   console.log(`[contador-log] GTDAT BD previo imei=${document.imei} sensor=${tag} lectura=${lecturaContador} | total_anterior=${document.contador_total} inicial_anterior=${document.contador_inicial} diario_anterior=${document.contador_diario} base_anterior=${document.contador_diario_base} | max=${limiteHardwarePorTag(tag)} buff=${isBuffMessage}`);
                   const calc = calcularContadorGtdat(lecturaContador, document.contador_inicial, document.contador_total, document.contador_diario, document.contador_diario_base, document.imei, tag);
