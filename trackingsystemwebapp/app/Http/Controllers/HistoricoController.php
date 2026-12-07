@@ -7,6 +7,7 @@ use App\PuntoControl;
 use App\TipoUsuario;
 use App\Despacho;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use App\Cooperativa;
 use App\Recorrido;
 use Carbon\Carbon;
@@ -1142,13 +1143,17 @@ class HistoricoController extends Controller
                     $porPagina = 50;
 
                 $esManual = $this->esEventoContadorManual($request);
-                $cursor = ($esManual ? $this->consultaContadorManual($request) : $this->consultaHistorico($request))
-                    ->paginate($porPagina);
+                $manuales = $this->contadoresManualesEnTodos($request);
+                if (count($manuales) > 0)
+                    $cursor = $this->paginarHistoricoConManuales($request, $manuales, $porPagina);
+                else
+                    $cursor = ($esManual ? $this->consultaContadorManual($request) : $this->consultaHistorico($request))
+                        ->paginate($porPagina);
                 $contexto = $this->contextoFilasHistorico();
                 $array_historico = [];
                 $tipo = '';
                 foreach ($cursor as $documento) {
-                    if ($esManual) {
+                    if ($documento instanceof Despacho) {
                         $tipo = self::EVENTO_CONTADOR_MANUAL;
                         array_push($array_historico, $this->filaContadorManual($documento));
                         continue;
@@ -1669,26 +1674,67 @@ class HistoricoController extends Controller
         // Solo unidades que el usuario puede ver.
         $unidad = Unidad::permitida()->where('_id', $request->input('unidad_id'))->first();
 
-        return Despacho::with('ruta', 'conductor')
-            ->where('unidad_id', $unidad != null ? (string) $unidad->_id : '__ninguna__')
+        return Despacho::where('unidad_id', $unidad != null ? (string) $unidad->_id : '__ninguna__')
             ->where('contador_manual', 'exists', true)
             ->where('fecha', '>=', new UTCDateTime($ini->getTimestamp() * 1000))
             ->where('fecha', '<=', new UTCDateTime($fin->getTimestamp() * 1000))
             ->orderBy('fecha', 'asc');
     }
 
+    /**
+     * Con el evento "Todos", despachos con contador manual que se intercalan en el histórico.
+     * No tienen origen (BUFF / tiempo real): solo se incluyen con el origen "Todos".
+     */
+    private function contadoresManualesEnTodos(Request $request)
+    {
+        if ($request->input('evento') !== 'T' || in_array($request->input('origen', 'T'), ['0', '1'], true))
+            return [];
+        return $this->consultaContadorManual($request)->get()->all();
+    }
+
+    /** True si el despacho va antes que el recorrido, por la fecha que se muestra en la tabla. */
+    private function despachoAntesQueRecorrido($despacho, $recorrido)
+    {
+        // Para una misma hora local, despacho.fecha se guarda con -5 h y recorrido.fecha_gps con +5 h.
+        return $despacho->fecha->getTimestamp() + 10 * 3600 < $recorrido['fecha_gps']->toDateTime()->getTimestamp();
+    }
+
+    /** Página del histórico con los contadores manuales intercalados por fecha. */
+    private function paginarHistoricoConManuales(Request $request, array $manuales, $porPagina)
+    {
+        $pagina = max(1, (int) $request->input('page', 1));
+        $desde = ($pagina - 1) * $porPagina;
+        $cantidad = count($manuales);
+        $total = $this->consultaHistorico($request)->count() + $cantidad;
+
+        // Antes de la página puede haber de 0 a $cantidad manuales: se leen los recorridos desde
+        // $desde - $cantidad y se mezclan. La posición de cada fila en la mezcla es $r + $m.
+        $r = max(0, $desde - $cantidad);
+        $recorridos = $this->consultaHistorico($request)->skip($r)->take($desde + $porPagina - $r)->get();
+
+        $items = [];
+        $m = 0;
+        $agregar = function ($fila, $posicion) use (&$items, $desde, $porPagina) {
+            if ($posicion >= $desde && $posicion < $desde + $porPagina)
+                $items[] = $fila;
+        };
+        foreach ($recorridos as $recorrido) {
+            while ($m < $cantidad && $this->despachoAntesQueRecorrido($manuales[$m], $recorrido)) {
+                $agregar($manuales[$m], $r + $m);
+                $m++;
+            }
+            $agregar($recorrido, $r + $m);
+            $r++;
+        }
+        for (; $m < $cantidad; $m++)
+            $agregar($manuales[$m], $r + $m);
+
+        return new LengthAwarePaginator($items, $total, $porPagina, $pagina, ['path' => $request->url()]);
+    }
+
     /** Fila de un despacho con contador manual, con las mismas columnas que el histórico. */
     private function filaContadorManual($despacho)
     {
-        $estados = ['P' => 'En curso', 'C' => 'Culminado', 'I' => 'Cancelado'];
-        $evento = 'Despacho';
-        if ($despacho->ruta != null)
-            $evento .= ' ' . $despacho->ruta->descripcion;
-        if ($despacho->conductor != null)
-            $evento .= ' - ' . $despacho->conductor->nombre;
-        if (isset($estados[$despacho->estado]))
-            $evento .= ' (' . $estados[$despacho->estado] . ')';
-
         $fecha = $despacho->fecha != null ? $despacho->fecha->copy()->addHours(5)->format('d-m-Y H:i:s') : '-';
         $creado = $despacho->created_at != null ? $despacho->created_at->format('d-m-Y H:i:s') : '-';
 
@@ -1696,7 +1742,7 @@ class HistoricoController extends Controller
             '_id' => $despacho->_id,
             'fecha_servidor' => $creado,
             'fecha_gps' => $fecha,
-            'evento' => $evento,
+            'evento' => 'Contador Manual',
             'tipo_marcacion' => '-',
             'isbuff' => null,
             'ubicacion' => '-',
@@ -1750,9 +1796,10 @@ class HistoricoController extends Controller
 
         $esManual = $this->esEventoContadorManual($request);
         $consulta = $esManual ? $this->consultaContadorManual($request) : $this->consultaHistorico($request);
+        $manuales = $this->contadoresManualesEnTodos($request);
         $contexto = $this->contextoFilasHistorico();
 
-        $callback = function () use ($consulta, $contexto, $request, $formato, $columnas, $esc, $nombreUnidad, $esManual) {
+        $callback = function () use ($consulta, $manuales, $contexto, $request, $formato, $columnas, $esc, $nombreUnidad) {
             if ($formato === 'excel') {
                 echo '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">';
                 echo '<head><meta charset="UTF-8"><style>td{mso-number-format:"\@";}</style></head><body>';
@@ -1766,27 +1813,36 @@ class HistoricoController extends Controller
                     '" hasta="' . $esc($request->input('fecha_fin')) . '">' . "\n";
             }
 
-            $consulta->chunk(500, function ($documentos) use ($contexto, $request, $formato, $columnas, $esc, $esManual) {
+            $escribir = function ($documento) use ($contexto, $request, $formato, $columnas, $esc) {
+                $fila = ($documento instanceof Despacho) ? $this->filaContadorManual($documento)
+                    : $this->filaHistorico($documento, $request, $contexto);
+                $fila->origen = ($fila->isbuff === 1) ? 'BUFF' : (($fila->isbuff === 0) ? 'Tiempo real' : '-');
+                if ($formato === 'excel') {
+                    echo '<tr>';
+                    foreach ($columnas as $campo => $titulo)
+                        echo '<td>' . $esc($fila->$campo) . '</td>';
+                    echo '</tr>';
+                } else {
+                    echo '  <registro>';
+                    foreach ($columnas as $campo => $titulo)
+                        echo '<' . $campo . '>' . $esc($fila->$campo) . '</' . $campo . '>';
+                    echo "</registro>\n";
+                }
+            };
+
+            $consulta->chunk(500, function ($documentos) use ($escribir, &$manuales) {
                 foreach ($documentos as $documento) {
-                    $fila = $esManual ? $this->filaContadorManual($documento)
-                        : $this->filaHistorico($documento, $request, $contexto);
-                    $fila->origen = ($fila->isbuff === 1) ? 'BUFF' : (($fila->isbuff === 0) ? 'Tiempo real' : '-');
-                    if ($formato === 'excel') {
-                        echo '<tr>';
-                        foreach ($columnas as $campo => $titulo)
-                            echo '<td>' . $esc($fila->$campo) . '</td>';
-                        echo '</tr>';
-                    } else {
-                        echo '  <registro>';
-                        foreach ($columnas as $campo => $titulo)
-                            echo '<' . $campo . '>' . $esc($fila->$campo) . '</' . $campo . '>';
-                        echo "</registro>\n";
-                    }
+                    // Evento "Todos": los contadores manuales van intercalados por fecha.
+                    while (!empty($manuales) && $this->despachoAntesQueRecorrido($manuales[0], $documento))
+                        $escribir(array_shift($manuales));
+                    $escribir($documento);
                 }
                 if (ob_get_level() > 0)
                     @ob_flush();
                 flush();
             });
+            foreach ($manuales as $despacho)
+                $escribir($despacho);
 
             echo ($formato === 'excel') ? '</tbody></table></body></html>' : "</historico>\n";
         };

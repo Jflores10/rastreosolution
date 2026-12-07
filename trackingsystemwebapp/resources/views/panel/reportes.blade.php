@@ -205,7 +205,7 @@ Reportes
             formatos: {!! json_encode((object) \App\Cooperativa::mapaFormatosTicket()) !!}
         };
     </script>
-    <script src="{{ asset('js/tickets-despacho.js') }}"></script>
+    <script src="{{ asset('js/tickets-despacho.js') }}?v={{ @filemtime(public_path('js/tickets-despacho.js')) }}"></script>
 <script>
     
     $(document).ready(function() {
