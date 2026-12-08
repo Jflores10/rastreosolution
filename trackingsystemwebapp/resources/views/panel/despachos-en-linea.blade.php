@@ -24,7 +24,8 @@
     .del-tabla .fija { position: sticky; left: 0; z-index: 1; background: #fafafa; border-right: 2px solid #999; text-align: left; }
     .del-tabla thead th.fija { z-index: 3; background: #e6e6e6; }
     .del-tabla .unidad { font-weight: bold; font-size: 12px; }
-    .del-tabla .unidad { cursor: help; }
+    .del-tabla td.ver-recorrido { cursor: pointer; }
+    .del-tabla td.ver-recorrido:hover .unidad { text-decoration: underline; }
     .del-tooltip { position: fixed; z-index: 1060; display: none; pointer-events: none; padding: 5px 9px; border-radius: 4px;
         background: #333; color: #fff; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
     .del-tabla .fecha-fila { color: #777; font-size: 10px; margin-left: 4px; }
@@ -313,7 +314,7 @@
             // Verde = ida, azul = retorno (sentido de la unidad, igual que homev2), gris = culminado
             var retorno = f.estado !== 'C' && f.sentido === 'r';
             var tituloEstado = f.estado === 'C' ? 'Culminado' : (retorno ? 'En curso · Retorno' : 'En curso · Ida');
-            h.push('<td class="fija"><span class="estado ' + esc(f.estado) + (retorno ? ' R' : '') + '" title="' + tituloEstado + '"></span>' +
+            h.push('<td class="fija ver-recorrido" data-despacho="' + esc(f.id) + '"><span class="estado ' + esc(f.estado) + (retorno ? ' R' : '') + '" title="' + tituloEstado + '"></span>' +
                 '<span class="unidad" data-conductor="' + esc(f.conductor || 'Sin conductor') + '">' + esc(f.unidad) + '</span>' +
                 (varios ? '<span class="fecha-fila">' + esc(f.fecha) + '</span>' : '') + '</td>');
             f.puntos.forEach(function (p, i) {
@@ -342,6 +343,11 @@
         tooltip.hide();
     }).on('scroll', function () {
         tooltip.hide();
+    });
+
+    // Clic en la unidad: reproduce el recorrido del despacho (igual que "Ver recorrido" de Reportes)
+    $('#del_wrap').on('click', 'td.ver-recorrido', function () {
+        window.open('{{ url('reproductor') }}/' + $(this).attr('data-despacho'), '_blank');
     });
 
     function rerender() {
