@@ -24,7 +24,7 @@
     .del-tabla .fija { position: sticky; left: 0; z-index: 1; background: #fafafa; border-right: 2px solid #999; text-align: left; }
     .del-tabla thead th.fija { z-index: 3; background: #e6e6e6; }
     .del-tabla .unidad { font-weight: bold; font-size: 12px; }
-    .del-tabla td.ver-recorrido { cursor: pointer; }
+    .del-tabla td.ver-recorrido, .del-tabla td.ver-recorrido * { cursor: pointer !important; }
     .del-tabla td.ver-recorrido:hover .unidad { text-decoration: underline; }
     .del-tooltip { position: fixed; z-index: 1060; display: none; pointer-events: none; padding: 5px 9px; border-radius: 4px;
         background: #333; color: #fff; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
