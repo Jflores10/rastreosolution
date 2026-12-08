@@ -24,8 +24,8 @@
     .del-tabla .fija { position: sticky; left: 0; z-index: 1; background: #fafafa; border-right: 2px solid #999; text-align: left; }
     .del-tabla thead th.fija { z-index: 3; background: #e6e6e6; }
     .del-tabla .unidad { font-weight: bold; font-size: 12px; }
-    .del-tabla td.ver-recorrido, .del-tabla td.ver-recorrido * { cursor: pointer !important; }
-    .del-tabla td.ver-recorrido:hover .unidad { text-decoration: underline; }
+    .del-tabla td.ver-recorrido .unidad { cursor: pointer !important; }
+    .del-tabla td.ver-recorrido .unidad:hover { text-decoration: underline; }
     .del-tooltip { position: fixed; z-index: 1060; display: none; pointer-events: none; padding: 5px 9px; border-radius: 4px;
         background: #333; color: #fff; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
     .del-tabla .fecha-fila { color: #777; font-size: 10px; margin-left: 4px; }
@@ -332,14 +332,14 @@
         return h.join('');
     }
 
-    // Tooltip con el conductor del despacho al pasar el cursor por la unidad. Va en el body:
+    // Tooltip con el conductor del despacho al pasar el cursor por la celda de la unidad. Va en el body:
     // dentro de la tabla lo cortaría el scroll.
     var tooltip = $('<div class="del-tooltip"></div>').appendTo('body');
-    $('#del_wrap').on('mouseenter', '.unidad', function () {
+    $('#del_wrap').on('mouseenter', 'td.ver-recorrido', function () {
         var r = this.getBoundingClientRect();
-        tooltip.empty().append('<i class="fa fa-user"></i> ').append(document.createTextNode($(this).attr('data-conductor')))
+        tooltip.empty().append('<i class="fa fa-user"></i> ').append(document.createTextNode($(this).find('.unidad').attr('data-conductor')))
             .css({ left: r.right + 8, top: r.top - 5 }).show();
-    }).on('mouseleave', '.unidad', function () {
+    }).on('mouseleave', 'td.ver-recorrido', function () {
         tooltip.hide();
     }).on('scroll', function () {
         tooltip.hide();
