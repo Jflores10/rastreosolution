@@ -74,6 +74,7 @@ class CooperativaController extends Controller
                 'maneja_grupos' => $request->input('maneja_grupos') == 'true'?true:false,
                 'ocultar_contador_diario' => $request->input('ocultar_contador_diario') == 'true'?true:false,
                 'contador_manual' => $request->input('contador_manual') == 'true'?true:false,
+                'valor_punto' => Cooperativa::normalizarValorPunto($request->input('valor_punto')),
                 'despacho_whatsapp' => $request->input('despacho_whatsapp') == 'true'?true:false,
                 'formatos_ticket' => Cooperativa::normalizarFormatosTicket($request->input('formatos_ticket')),
                 'formato_whatsapp' => Cooperativa::normalizarFormatoWhatsapp($request->input('formato_whatsapp'),
@@ -137,6 +138,9 @@ class CooperativaController extends Controller
             $cooperativa->maneja_grupos = $request->input('maneja_grupos') == 'true'?true:false;
             $cooperativa->ocultar_contador_diario = $request->input('ocultar_contador_diario') == 'true'?true:false;
             $cooperativa->contador_manual = $request->input('contador_manual') == 'true'?true:false;
+            // Un navegador con el cooperativa.js anterior en cache no envia el campo: no se toca.
+            if ($request->exists('valor_punto'))
+                $cooperativa->valor_punto = Cooperativa::normalizarValorPunto($request->input('valor_punto'));
             $cooperativa->despacho_whatsapp = $request->input('despacho_whatsapp') == 'true'?true:false;
             $cooperativa->formatos_ticket = Cooperativa::normalizarFormatosTicket($request->input('formatos_ticket'));
             $cooperativa->formato_whatsapp = Cooperativa::normalizarFormatoWhatsapp($request->input('formato_whatsapp'),

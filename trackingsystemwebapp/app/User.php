@@ -12,12 +12,32 @@ class User extends Authenticatable
     protected $fillable = [
         'name', 'email', 'password','tipo_usuario_id','correo', 'operadora', 'telefono',
         'creador_id', 'modificador_id','estado', 'cooperativa_id', 'unidades_id',
-        'unidades_pertenecientes','ip','activar_ips','sesion_unica','equipo_autorizado'
+        'unidades_pertenecientes','rutas_pertenecientes','ip','activar_ips','sesion_unica','equipo_autorizado'
     ];
 
     protected $hidden = [
         'password', 'remember_token', 'sesion_token', 'sesion_id',
     ];
+
+    private $rutasPermitidas = false;
+
+    /**
+     * Rutas a las que está limitado el usuario: null = todas. Solo el Despachador Especial
+     * (tipo 5) con rutas asignadas tiene límite. Una ruta padre incluye sus rutas hijas.
+     */
+    public function rutasPermitidas()
+    {
+        if ($this->rutasPermitidas === false) {
+            $this->rutasPermitidas = null;
+            $ids = array_values(array_filter(array_map('strval', (array) $this->rutas_pertenecientes)));
+            if (count($ids) && $this->tipo_usuario != null && $this->tipo_usuario->valor == 5) {
+                $hijas = Ruta::whereIn('ruta_padre', $ids)->pluck('_id')
+                    ->map(function ($id) { return (string) $id; })->all();
+                $this->rutasPermitidas = array_values(array_unique(array_merge($ids, $hijas)));
+            }
+        }
+        return $this->rutasPermitidas;
+    }
 
     public function tipo_usuario()
     {

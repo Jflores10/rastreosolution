@@ -109,6 +109,8 @@ class HomeController extends Controller
         $rutas_depur=array();
 
         $objRuta = Ruta::findOrFail($ruta);
+        if (!Ruta::permitidaAlUsuario($objRuta->_id))
+            abort(403, 'La ruta no está asignada a su usuario.');
         if($objRuta->tipo_ruta != 'P'){
             array_push($rutas_depur,$ruta);
         }else{
@@ -194,7 +196,7 @@ class HomeController extends Controller
                 $unidades=Unidad::orderBy('descripcion','asc')->whereIn('_id', $unidades_pertenecientes)->where('estado','A')->get();
 
             $cooperativas=Cooperativa::where('_id', $user->cooperativa_id)->where('estado','A')->get();
-			$rutas = Ruta::where('cooperativa_id', $user->cooperativa_id)->whereIn('tipo_ruta',['P', 'I','C'])->where('estado','A')->get();
+			$rutas = Ruta::delUsuario(Ruta::where('cooperativa_id', $user->cooperativa_id))->whereIn('tipo_ruta',['P', 'I','C'])->where('estado','A')->get();
             $rutas_atm = RutaAtmOficial::where('cooperativa_id', $user->cooperativa_id)->where('estado','A')->get();
             $cooperativatmp = Cooperativa::where('_id', $user->cooperativa_id)->where('estado','A')->first();
             $despachos_atm=$cooperativatmp->despachos_atm;
@@ -214,7 +216,7 @@ class HomeController extends Controller
                     $cooperativas = Cooperativa::where('_id', $user->cooperativa_id)->where('estado','A')->get();
                     $cooperativatmp = Cooperativa::where('_id', $user->cooperativa_id)->where('estado','A')->first();
                     $unidades = Unidad::orderBy('descripcion', 'asc')->where('cooperativa_id', Auth::user()->cooperativa_id)->get();
-					$rutas = Ruta::where('cooperativa_id', $user->cooperativa_id)->whereIn('tipo_ruta',['P', 'I','C'])->where('estado','A')->get();
+					$rutas = Ruta::delUsuario(Ruta::where('cooperativa_id', $user->cooperativa_id))->whereIn('tipo_ruta',['P', 'I','C'])->where('estado','A')->get();
                     $rutas_atm = RutaAtmOficial::where('cooperativa_id', $user->cooperativa_id)->where('estado','A')->get();
                     $despachos_atm=$cooperativatmp->despachos_atm;
                 }
@@ -275,7 +277,7 @@ class HomeController extends Controller
                 $unidades=Unidad::orderBy('descripcion','asc')->whereIn('_id', $unidades_pertenecientes)->where('estado','A')->get();
 
             $cooperativas=Cooperativa::where('_id', $user->cooperativa_id)->where('estado','A')->get();
-			$rutas = Ruta::where('cooperativa_id', $user->cooperativa_id)->whereIn('tipo_ruta',['P', 'I','C'])->where('estado','A')->get();
+			$rutas = Ruta::delUsuario(Ruta::where('cooperativa_id', $user->cooperativa_id))->whereIn('tipo_ruta',['P', 'I','C'])->where('estado','A')->get();
             $rutas_atm = RutaAtmOficial::where('cooperativa_id', $user->cooperativa_id)->where('estado','A')->get();
             $cooperativatmp = Cooperativa::where('_id', $user->cooperativa_id)->where('estado','A')->first();
             $despachos_atm=$cooperativatmp->despachos_atm;
@@ -295,7 +297,7 @@ class HomeController extends Controller
                     $cooperativas = Cooperativa::where('_id', $user->cooperativa_id)->where('estado','A')->get();
                     $cooperativatmp = Cooperativa::where('_id', $user->cooperativa_id)->where('estado','A')->first();
                     $unidades = Unidad::orderBy('descripcion', 'asc')->where('cooperativa_id', Auth::user()->cooperativa_id)->get();
-					$rutas = Ruta::where('cooperativa_id', $user->cooperativa_id)->whereIn('tipo_ruta',['P', 'I','C'])->where('estado','A')->get();
+					$rutas = Ruta::delUsuario(Ruta::where('cooperativa_id', $user->cooperativa_id))->whereIn('tipo_ruta',['P', 'I','C'])->where('estado','A')->get();
                     $rutas_atm = RutaAtmOficial::where('cooperativa_id', $user->cooperativa_id)->where('estado','A')->get();
                     $despachos_atm=$cooperativatmp->despachos_atm;
                 }
@@ -574,7 +576,7 @@ class HomeController extends Controller
          $cooperativas = Cooperativa::where('estado','A')->get();
 
         $cood_id=$request->input('cooperativa');
-        $rutas = Ruta::where('cooperativa_id', $cood_id)->whereIn('tipo_ruta',['P', 'I','C'])->where('estado','A')->get();
+        $rutas = Ruta::delUsuario(Ruta::where('cooperativa_id', $cood_id))->whereIn('tipo_ruta',['P', 'I','C'])->where('estado','A')->get();
         $rutas_atm = RutaAtmOficial::where('cooperativa_id', $cood_id)->where('estado','A')->get();
         $cooperativa = Cooperativa::findOrFail($cood_id);
         return view('home',['unidades'=>null,'id_coop'=>$cood_id,'cooperativas'=>$cooperativas,
@@ -587,7 +589,7 @@ class HomeController extends Controller
          $cooperativas = Cooperativa::where('estado','A')->get();
 
         $cood_id=$request->input('cooperativa');
-        $rutas = Ruta::where('cooperativa_id', $cood_id)->whereIn('tipo_ruta',['P', 'I','C'])->where('estado','A')->get();
+        $rutas = Ruta::delUsuario(Ruta::where('cooperativa_id', $cood_id))->whereIn('tipo_ruta',['P', 'I','C'])->where('estado','A')->get();
         $rutas_atm = RutaAtmOficial::where('cooperativa_id', $cood_id)->where('estado','A')->get();
         $cooperativa = Cooperativa::findOrFail($cood_id);
         return view('homev2',['unidades'=>null,'id_coop'=>$cood_id,'cooperativas'=>$cooperativas,

@@ -24,6 +24,9 @@
     .del-tabla .fija { position: sticky; left: 0; z-index: 1; background: #fafafa; border-right: 2px solid #999; text-align: left; }
     .del-tabla thead th.fija { z-index: 3; background: #e6e6e6; }
     .del-tabla .unidad { font-weight: bold; font-size: 12px; }
+    .del-tabla .unidad { cursor: help; }
+    .del-tooltip { position: fixed; z-index: 1060; display: none; pointer-events: none; padding: 5px 9px; border-radius: 4px;
+        background: #333; color: #fff; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
     .del-tabla .fecha-fila { color: #777; font-size: 10px; margin-left: 4px; }
     .del-tabla .estado { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
     .del-tabla .estado.P { background: #4caf50; }
@@ -279,6 +282,7 @@
 
         var wrap = $('#del_wrap');
         var scrollTop = wrap.scrollTop(), scrollLeft = wrap.scrollLeft();
+        tooltip.hide();   // la fila bajo el cursor se vuelve a crear
         wrap.html(h.join(''));
         // La segunda fila del encabezado queda fija justo debajo de la primera
         // (se mide una celda de una sola fila: "Unidad" ocupa las dos filas y daría un alto mayor)
@@ -310,7 +314,7 @@
             var retorno = f.estado !== 'C' && f.sentido === 'r';
             var tituloEstado = f.estado === 'C' ? 'Culminado' : (retorno ? 'En curso · Retorno' : 'En curso · Ida');
             h.push('<td class="fija"><span class="estado ' + esc(f.estado) + (retorno ? ' R' : '') + '" title="' + tituloEstado + '"></span>' +
-                '<span class="unidad">' + esc(f.unidad) + '</span>' +
+                '<span class="unidad" data-conductor="' + esc(f.conductor || 'Sin conductor') + '">' + esc(f.unidad) + '</span>' +
                 (varios ? '<span class="fecha-fila">' + esc(f.fecha) + '</span>' : '') + '</td>');
             f.puntos.forEach(function (p, i) {
                 var cm = claseMinutos(p.min);
@@ -326,6 +330,19 @@
         h.push('</tbody></table>');
         return h.join('');
     }
+
+    // Tooltip con el conductor del despacho al pasar el cursor por la unidad. Va en el body:
+    // dentro de la tabla lo cortaría el scroll.
+    var tooltip = $('<div class="del-tooltip"></div>').appendTo('body');
+    $('#del_wrap').on('mouseenter', '.unidad', function () {
+        var r = this.getBoundingClientRect();
+        tooltip.empty().append('<i class="fa fa-user"></i> ').append(document.createTextNode($(this).attr('data-conductor')))
+            .css({ left: r.right + 8, top: r.top - 5 }).show();
+    }).on('mouseleave', '.unidad', function () {
+        tooltip.hide();
+    }).on('scroll', function () {
+        tooltip.hide();
+    });
 
     function rerender() {
         if (ultimoDato) { var d = ultimoDato; ultimoDato = null; render(d); ultimoDato = d; }

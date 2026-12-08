@@ -167,6 +167,7 @@
                             </div>
 
                             <div class="form-group" id="div-unidad" ></div>
+                            <div class="form-group" id="div-ruta" ></div>
 
                             <div class="form-group" id="div-cooperativa">
                                 <select class="form-control" id="cooperativa_id" name="cooperativa_id" style="display:none;"></select>
@@ -260,7 +261,7 @@
 
 @section('scripts')
 
-    <script src="{{ asset('js/usuario.js') }}"></script>
+    <script src="{{ asset('js/usuario.js') }}?v={{ @filemtime(public_path('js/usuario.js')) }}"></script>
 
     <script>
         $(document).ready(function () {
@@ -274,6 +275,8 @@
 
         var id_cooperativa=null;
         var unidades_pertenecientes=null;
+        var rutas_pertenecientes=null;
+        var URL_RUTAS='{{ url('/rutas') }}';
 
         @if(isset($id_cooperativa))
             id_cooperativa='{{$id_cooperativa}}';
@@ -299,6 +302,7 @@
             var array_id_unidad=[];
             var array_descripcion_unidad=[];
             $('#div-unidad').empty();
+            vaciarRutas();
             unidades_pertenecientes=null;
 
             $.post(url_tipo, {
@@ -332,6 +336,7 @@
                         if (data.tipo_usuario_valor == '4' || data.tipo_usuario_valor == '5'){
                             unidades_pertenecientes=data_anterior.unidades_pertenecientes;
                         }
+                        rutas_pertenecientes=(data.tipo_usuario_valor == '5') ? data_anterior.rutas_pertenecientes : null;
 
                         /*var cooperativa_id=document.getElementById('cooperativa_id');
                         cooperativa_id.value=data_anterior.cooperativa_id;*/
@@ -382,6 +387,7 @@
             var array_id_unidad=[];
             var array_descripcion_unidad=[];
             $('#div-unidad').empty();
+            vaciarRutas();
 
                 $.post('{{ url('/usuarios') }}', {
                     tipo_usuario_id:tipo_usuario_id.value,
@@ -456,6 +462,9 @@
                         llenarUnidad(array_id,array_descripcion);
                         setUnidadesPertenecientes(unidades_pertenecientes);
                     }
+                    // Despachador Especial: también se eligen sus rutas
+                    if(data.tipo_usuario_valor == '5')
+                        cargarRutas(cooperativa_id, rutas_pertenecientes);
                 }
                 else
                 {

@@ -48,6 +48,7 @@ function editarCooperativa(url)
         maneja_grupos.checked = data.maneja_grupos??false;
         ocultar_contador_diario.checked = data.ocultar_contador_diario??false;
         contador_manual.checked = data.contador_manual??false;
+        document.getElementById('valor_punto').value = data.valor_punto??0.3;
         despacho_whatsapp.checked = data.despacho_whatsapp??false;
         setFormatosTicket(data.formatos_ticket);
         setFormatoWhatsapp(data.formato_whatsapp);
@@ -120,6 +121,7 @@ function crearCooperativa(url)
         maneja_grupos: maneja_grupos.checked,
         ocultar_contador_diario: ocultar_contador_diario.checked,
         contador_manual: contador_manual.checked,
+        valor_punto: document.getElementById('valor_punto').value,
         despacho_whatsapp: despacho_whatsapp.checked,
         formatos_ticket: getFormatosTicket(),
         formato_whatsapp: $('#formato_whatsapp').val(),
@@ -196,6 +198,7 @@ function actualizarCooperativa(url)
         maneja_grupos: maneja_grupos.checked,
         ocultar_contador_diario: ocultar_contador_diario.checked,
         contador_manual: contador_manual.checked,
+        valor_punto: document.getElementById('valor_punto').value,
         despacho_whatsapp: despacho_whatsapp.checked,
         formatos_ticket: getFormatosTicket(),
         formato_whatsapp: $('#formato_whatsapp').val(),
@@ -347,6 +350,7 @@ function cleanForm() {
     document.getElementById('maneja_grupos').checked = false;
     document.getElementById('ocultar_contador_diario').checked = false;
     document.getElementById('contador_manual').checked = false;
+    document.getElementById('valor_punto').value = '0.3';
     document.getElementById('despacho_whatsapp').checked = false;
     setFormatosTicket([1]);
     setFormatoWhatsapp(1);

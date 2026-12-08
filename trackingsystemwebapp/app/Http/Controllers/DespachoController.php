@@ -123,6 +123,14 @@ class DespachoController extends Controller
                     ];
                     continue;
                 }
+                if (!Ruta::permitidaAlUsuario($ruta->_id)) {
+                    $logs[] = [
+                        'linea' => $key,
+                        'error' => true,
+                        'mensaje' => 'La ruta no está asignada a su usuario: ' . $row['ruta']
+                    ];
+                    continue;
+                }
                 $ruta_id = $ruta->_id;
                 
                 //Validate fecha and hora
@@ -247,7 +255,7 @@ class DespachoController extends Controller
                     } else {
                         //USUARIO DESPACHADOR ESPECIAL
                         $unidades_pertenecientes = $user->unidades_pertenecientes;
-                        $despachos = Despacho::orderBy('fecha', 'desc')->where('fecha', '>=', $desde)->where(
+                        $despachos = Ruta::delUsuario(Despacho::orderBy('fecha', 'desc'), 'ruta_id')->where('fecha', '>=', $desde)->where(
                             'fecha',
                             '<=',
                             $hasta
@@ -315,7 +323,7 @@ class DespachoController extends Controller
                     } else {
                         //USUARIO DESPACHADOR ESPECIAL
                         $unidades_pertenecientes = $user->unidades_pertenecientes;
-                        $despachos = Despacho::orderBy('fecha', 'desc')->where('fecha', '>=', $desde)->where(
+                        $despachos = Ruta::delUsuario(Despacho::orderBy('fecha', 'desc'), 'ruta_id')->where('fecha', '>=', $desde)->where(
                             'fecha',
                             '<=',
                             $hasta
@@ -383,7 +391,7 @@ class DespachoController extends Controller
                     } else {
                         //USUARIO DESPACHADOR ESPECIAL
                         $unidades_pertenecientes = $user->unidades_pertenecientes;
-                        $despachos = Despacho::orderBy('fecha', 'desc')->where('fecha', '>=', $desde)->where(
+                        $despachos = Ruta::delUsuario(Despacho::orderBy('fecha', 'desc'), 'ruta_id')->where('fecha', '>=', $desde)->where(
                             'fecha',
                             '<=',
                             $hasta
@@ -450,7 +458,7 @@ class DespachoController extends Controller
      */
     private function consultaBusquedaDespachos($unidades, $desde, $hasta, $tipo, $errorAtm, $rutas = null)
     {
-        $despachos = Despacho::orderBy('fecha', 'desc')->whereIn(
+        $despachos = Ruta::delUsuario(Despacho::orderBy('fecha', 'desc'), 'ruta_id')->whereIn(
             'unidad_id',
             $unidades
         )->where('fecha', '>=', $desde)->where('fecha', '<=', $hasta);
@@ -2085,13 +2093,13 @@ class DespachoController extends Controller
             $user = Auth::user();
             if ($user->tipo_usuario->valor == 5) {
                 $unidades_pertenecientes = $user->unidades_pertenecientes;
-                $despachos = Despacho::orderBy('fecha', 'desc')->where('estado', $status)->where(
+                $despachos = Ruta::delUsuario(Despacho::orderBy('fecha', 'desc'), 'ruta_id')->where('estado', $status)->where(
                     'fecha',
                     '>=',
                     $d
                 )->where('fecha', '<=', $h)->where('unidad_id', $id)->get();
             } else {
-                $despachos = Despacho::orderBy('fecha', 'desc')->where('estado', $status)->where(
+                $despachos = Ruta::delUsuario(Despacho::orderBy('fecha', 'desc'), 'ruta_id')->where('estado', $status)->where(
                     'fecha',
                     '>=',
                     $d
@@ -2140,13 +2148,13 @@ class DespachoController extends Controller
             $user = Auth::user();
             if ($user->tipo_usuario->valor == 5) {
                 $unidades_pertenecientes = $user->unidades_pertenecientes;
-                $despachos = Despacho::orderBy('fecha', 'desc')->where('estado', $status)->where(
+                $despachos = Ruta::delUsuario(Despacho::orderBy('fecha', 'desc'), 'ruta_id')->where('estado', $status)->where(
                     'fecha',
                     '>=',
                     $d
                 )->where('fecha', '<=', $h)->where('unidad_id', $id)->get();
             } else {
-                $despachos = Despacho::orderBy('fecha', 'desc')->where('estado', $status)->where(
+                $despachos = Ruta::delUsuario(Despacho::orderBy('fecha', 'desc'), 'ruta_id')->where('estado', $status)->where(
                     'fecha',
                     '>=',
                     $d
@@ -2262,7 +2270,7 @@ class DespachoController extends Controller
 
         $unidades = $request->input('unidades');
 
-        $despachos = Despacho::where('estado', $estado)
+        $despachos = Ruta::delUsuario(Despacho::where('estado', $estado), 'ruta_id')
             ->where('fecha', '>=', $d)
             ->where('fecha', '<=', $h)
             ->whereIn('unidad_id', $unidades)
@@ -2675,7 +2683,7 @@ class DespachoController extends Controller
     {
         $coop = Cooperativa::findOrFail($cooperativa);
 
-        $rutas = Ruta::where('cooperativa_id', $cooperativa)->where('estado', 'A')->orderBy('descripcion', 'asc');
+        $rutas = Ruta::delUsuario(Ruta::where('cooperativa_id', $cooperativa))->where('estado', 'A')->orderBy('descripcion', 'asc');
 
         // return response()->json(Ruta::where('cooperativa_id', $cooperativa)->where('estado','A')
         // ->whereIn('tipo_ruta',['H', 'I','C'])->orderBy('descripcion','asc')->get());
@@ -2701,6 +2709,8 @@ class DespachoController extends Controller
             return response()->json(['error' => true, 'messages' => $validator->errors()]);
         else {
             $data = $request->all();
+            if (!Ruta::permitidaAlUsuario($data['ruta']))
+                return response()->json(['error' => true, 'messages' => ['ruta' => ['La ruta no está asignada a su usuario.']]]);
             $ruta = Ruta::findOrFail($data['ruta']);
             $request->session()->put('conductor', $data['conductor']);
             $request->session()->put('ruta', $data['ruta']);

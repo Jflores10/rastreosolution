@@ -7,6 +7,8 @@ use App\Http\Requests;
 use App\Http\Response;
 use App\User;
 use App\Cooperativa;
+use App\EquipoCliente;
+use App\Ruta;
 use App\Unidad;
 use Auth;
 use Validator;
@@ -51,6 +53,7 @@ class UsuarioController extends Controller
                     'tipo_usuario_id' =>$request->input('tipo_usuario_id'),
                     'cooperativa_id' =>($request->input('cooperativa_id') != 'none')?$request->input('cooperativa_id'):null,
                     'unidades_pertenecientes' =>$request->input('unidades_pertenecientes'),
+                    'rutas_pertenecientes' => $this->rutasPertenecientes($request),
                     'email'=>$request->input('email'),
                     'estado' =>$request->input('estado'),
                     'creador_id' => Auth::user()->_id,
@@ -78,6 +81,24 @@ class UsuarioController extends Controller
                 return response()->json(['error' => false, 'tipo_usuario_valor' => $tipo_usuario->valor]);
             }
         }
+    }
+
+    /**
+     * Rutas del Despachador Especial (null = todas). "rutas_cargadas" indica que el formulario
+     * alcanzó a mostrar la lista: sin él se conservan las actuales (no marcar ninguna no envía nada).
+     */
+    private function rutasPertenecientes(Request $request, $actuales = null)
+    {
+        $tipo = TipoUsuario::find($request->input('tipo_usuario_id'));
+        if ($tipo == null || $tipo->valor != 5)
+            return null;
+        if (!$request->input('rutas_cargadas'))
+            return $actuales;
+
+        $ids = Ruta::whereIn('_id', array_map('strval', (array) $request->input('rutas_pertenecientes', [])))
+            ->where('cooperativa_id', $request->input('cooperativa_id'))->pluck('_id')
+            ->map(function ($id) { return (string) $id; })->all();
+        return count($ids) ? $ids : null;
     }
 
     public function show($id)
@@ -123,6 +144,7 @@ class UsuarioController extends Controller
             $user->email = $request->input('email');
             $user->tipo_usuario_id = $request->input('tipo_usuario_id');
             $user->unidades_pertenecientes = $request->input('unidades_pertenecientes');
+            $user->rutas_pertenecientes = $this->rutasPertenecientes($request, $user->rutas_pertenecientes);
             $user->cooperativa_id = ($request->input('cooperativa_id') != 'none')?$request->input('cooperativa_id'):null;
             $user->modificador_id = Auth::user()->_id;
             $user->correo = $request->input('correo');

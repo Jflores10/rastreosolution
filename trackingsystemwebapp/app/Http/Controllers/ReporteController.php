@@ -31,7 +31,7 @@ class ReporteController extends Controller
 
     public function cargar($id)
     {
-        $rutas = Ruta::where('cooperativa_id', $id)->where('tipo_ruta', '!=', 'P')->get(); //->where('estado','A')
+        $rutas = Ruta::delUsuario(Ruta::where('cooperativa_id', $id))->where('tipo_ruta', '!=', 'P')->get(); //->where('estado','A')
         $user = Auth::user();
         if ($user->tipo_usuario->valor == 4 || $user->tipo_usuario->valor == 5) {
             $unidades_pertenecientes = Auth::user()->unidades_pertenecientes;

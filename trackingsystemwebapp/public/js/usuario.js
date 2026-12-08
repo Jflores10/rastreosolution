@@ -57,6 +57,45 @@ function llenarUnidad(array_id,array_descripcion)
         );
 }
 
+// ---- Rutas del Despachador Especial (sin marcar ninguna = todas) ----
+var peticionRutas = 0;
+
+function vaciarRutas()
+{
+    peticionRutas++;    // descarta una lista que aún se esté cargando
+    $('#div-ruta').empty();
+}
+
+function cargarRutas(cooperativa_id, seleccionadas)
+{
+    vaciarRutas();
+    if (!cooperativa_id) return;
+    var peticion = peticionRutas;
+    $.get(URL_RUTAS + '/' + cooperativa_id + '/listar', function (rutas) {
+        if (peticion !== peticionRutas) return;
+        var marcadas = (seleccionadas || []).map(String);
+        var ul = $('<ul id="ul-rutas" style="list-style-type: none; margin: 0; padding: 0; overflow-x: hidden;"></ul>');
+        rutas.forEach(function (ruta) {
+            var check = $('<input type="checkbox">').val(ruta._id).prop('checked', marcadas.indexOf(String(ruta._id)) !== -1);
+            ul.append($('<li class="unidad_css"></li>').append(
+                $('<label class="unidad_css"></label>').append(check).append(document.createTextNode(' ' + ruta.descripcion))));
+        });
+        $('#div-ruta').append('<label>Rutas</label>')
+            .append($('<div style="padding-left: 1em; max-height: 12em; overflow: auto;"></div>').append(ul))
+            .append('<p class="help-block" style="margin-bottom: 0; font-size: 12px;">Si no marca ninguna, el usuario verá todas las rutas de la cooperativa.</p>');
+    }, 'json').fail(function () {
+        if (peticion === peticionRutas) alert('No se pudieron cargar las rutas de la cooperativa.');
+    });
+}
+
+// Campos de rutas para guardar. Si la lista no llegó a cargarse, el servidor conserva las actuales.
+function agregarRutas(param)
+{
+    if (!$('#ul-rutas').length) return;
+    param.rutas_cargadas = 1;
+    param.rutas_pertenecientes = $('#ul-rutas input:checked').map(function () { return this.value; }).get();
+}
+
 function getUnidadesSeleccionadasArray()
 {
     var ul_unidades = $('#ul-unidades').find('input');
@@ -264,6 +303,7 @@ function crearUsuario(url,id_cooperativa,tipo_usuario_valor)
             telefono : document.getElementById('telefono').value
         };
 
+            agregarRutas(param);
             $.post(url, param, function( data ) {
                 if (data.error == false){
                     alert('El usuario ha sido creado con éxito.');
@@ -361,6 +401,7 @@ function actualizarUsuario(url, id_cooperativa, tipo_usuario_valor)
             equipo_autorizado: $.trim($('#equipo_autorizado').val()),
             activar_ips: activar_ips
         };
+    agregarRutas(param);
     $.post(url, param
        , function( data ) {
         if (data.error == false){
@@ -450,6 +491,9 @@ function cleanForm() {
 
     var div_cooperativa=  $('#div-cooperativa');
     div_cooperativa.empty();
+
+    vaciarRutas();
+    rutas_pertenecientes=null;
 
     actual_id=null;
 }

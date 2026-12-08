@@ -12,8 +12,22 @@ class Cooperativa extends Moloquent
         'importador_despachos', 'finalizacion_automatica',
         'redondear_tiempos_atraso', 'tolerancia_buffer_minutos','pto_bloques','dia_inicial','hora_sync','distancia_haversine','trafico',
         'direcciones_tiempo_real', 'despacho_whatsapp', 'formatos_ticket', 'formato_whatsapp',
-        'maneja_grupos', 'ocultar_contador_diario', 'contador_manual'
+        'maneja_grupos', 'ocultar_contador_diario', 'contador_manual', 'valor_punto'
     ];
+
+    // Caja común: valor de cada punto (pasajero) cuando la cooperativa no lo tiene configurado.
+    const VALOR_PUNTO_DEFECTO = 0.3;
+
+    public static function normalizarValorPunto($valor)
+    {
+        $valor = str_replace(',', '.', trim((string) $valor));
+        return is_numeric($valor) && $valor >= 0 ? (float) $valor : self::VALOR_PUNTO_DEFECTO;
+    }
+
+    public function valorPunto()
+    {
+        return self::normalizarValorPunto($this->valor_punto);
+    }
 
     // true si la cooperativa tiene marcado "Ocultar contador diario" (mapa principal).
     public static function ocultaContadorDiario($cooperativaId)

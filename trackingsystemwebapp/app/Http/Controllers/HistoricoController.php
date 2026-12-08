@@ -1177,7 +1177,7 @@ class HistoricoController extends Controller
         }
         elseif($request->input('opcion')=='getRutas')
         {
-            $rutas = Ruta::where("cooperativa_id",$request->input('cooperativa_id'))->where("estado","A")->get();
+            $rutas = Ruta::delUsuario(Ruta::where("cooperativa_id",$request->input('cooperativa_id')))->where("estado","A")->get();
 
 
             return response()->json(['error' => false, 'rutas' => $rutas]);

@@ -77,6 +77,25 @@ class Ruta extends Moloquent
         return $this->belongsTo('App\Unidad');
     }
 
+    /**
+     * Limita la consulta a las rutas asignadas al usuario conectado (ver User::rutasPermitidas);
+     * sin rutas asignadas no cambia nada. Para despachos, $campo = 'ruta_id'.
+     */
+    public static function delUsuario($query, $campo = '_id')
+    {
+        $user = Auth::user();
+        $ids = $user != null ? $user->rutasPermitidas() : null;
+        return $ids === null ? $query : $query->whereIn($campo, $ids);
+    }
+
+    /** ¿El usuario conectado puede usar esta ruta? */
+    public static function permitidaAlUsuario($rutaId)
+    {
+        $user = Auth::user();
+        $ids = $user != null ? $user->rutasPermitidas() : null;
+        return $ids === null || in_array((string) $rutaId, $ids, true);
+    }
+
     public function scopePermitida($query, $cooperativa = null) {
         $user = Auth::user();
         $tipo_usuario = $user->tipo_usuario->valor;

@@ -149,6 +149,7 @@
                         || Auth::user()->tipo_usuario->valor=='4'  || Auth::user()->tipo_usuario->valor=='5')
                           <li><a href="{{ url('/reportes') }}">Reportes de despachos</a></li>
                           <li><a href="{{ url('/despachos-en-linea') }}">Despachos en línea</a></li>
+                          <li><a href="{{ url('/caja-comun') }}">Caja Común</a></li>
                         @endif
 
                          {{-- @if(Auth::user()->tipo_usuario->valor=='1' || Auth::user()->tipo_usuario->valor=='2'||Auth::user()->tipo_usuario->valor=='3'

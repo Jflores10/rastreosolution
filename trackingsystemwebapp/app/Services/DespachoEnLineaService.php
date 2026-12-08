@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Conductor;
 use App\Despacho;
 use App\PuntoControl;
 use App\Recorrido;
@@ -62,12 +63,16 @@ class DespachoEnLineaService
         $despachos = $query->get();
 
         $unidades = [];
+        $conductores = [];
         $filas = [];
         foreach ($despachos as $despacho) {
             $uid = (string) $despacho->unidad_id;
             if (!array_key_exists($uid, $unidades))
                 $unidades[$uid] = Unidad::find($uid);
             $unidad = $unidades[$uid];
+            $cid = (string) $despacho->conductor_id;
+            if (!array_key_exists($cid, $conductores))
+                $conductores[$cid] = $cid !== '' ? Conductor::find($cid) : null;
 
             // addHours modifica $despacho->fecha (igual que antes): marcasEnVivo cuenta con ese ajuste
             $salida = $despacho->fecha->addHours(5);
@@ -77,6 +82,7 @@ class DespachoEnLineaService
                 'unidad_id' => $uid,
                 'unidad' => $unidad != null ? $unidad->descripcion : '-',
                 'placa' => $unidad != null ? ($unidad->placa ?? '') : '',
+                'conductor' => $conductores[$cid] != null ? trim($conductores[$cid]->nombre) : '',
                 'estado' => $despacho->estado,
                 // Sentido actual de la unidad (igual que homev2): 'i' = ida, 'r' = retorno
                 'sentido' => $unidad != null ? ($unidad->sentido ?? null) : null,

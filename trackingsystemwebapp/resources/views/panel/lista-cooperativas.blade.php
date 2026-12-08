@@ -252,6 +252,11 @@ Cooperativas
                     </div>
                 </div>
                 <div class="form-group">
+                    <label class="control-label" for="valor_punto">Valor por punto (Caja Común)</label>
+                    <input name="valor_punto" id="valor_punto" class="form-control" type="number" min="0" step="any" value="0.3" />
+                    <small class="text-muted">Valor de producción = puntos × este valor. Sin valor = 0.3.</small>
+                </div>
+                <div class="form-group">
                     <div class="checkbox">
                         <label>
                             <input type="checkbox" name="despacho_whatsapp" id="despacho_whatsapp" /> Habilitar envío de despacho por WhatsApp
@@ -338,7 +343,7 @@ Cooperativas
 @endsection
 
 @section('scripts')
-    <script src="{{ asset('js/cooperativa.js') }}"></script>
+    <script src="{{ asset('js/cooperativa.js') }}?v={{ @filemtime(public_path('js/cooperativa.js')) }}"></script>
     <script>
         function guardar()
         {

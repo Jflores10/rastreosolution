@@ -45,7 +45,7 @@ class ReporteCorteTubo extends Controller
                 $unidad[$i] =$unidad[$i];
             }
 
-            $despachos = Despacho::orderBy('fecha', 'desc')->whereIn('unidad_id', $unidad)->where('fecha', '>=', $fechaDesde)->where('fecha', '<=', $fechaHasta)
+            $despachos = Ruta::delUsuario(Despacho::orderBy('fecha', 'desc'), 'ruta_id')->whereIn('unidad_id', $unidad)->where('fecha', '>=', $fechaDesde)->where('fecha', '<=', $fechaHasta)
             ->where('corte_tubo','=','Si');
 
             if (isset($search)) {

@@ -25,14 +25,14 @@ class RutaController extends Controller
 {
     public function listar($cooperativa)
     {
-        return response()->json(Ruta::orderBy('descripcion')->where('cooperativa_id', $cooperativa)
+        return response()->json(Ruta::delUsuario(Ruta::orderBy('descripcion'))->where('cooperativa_id', $cooperativa)
             ->where('tipo_ruta', '!=', 'H')->where('estado', 'A')->get());
     }
     public function index()
     {
         $user = Auth::user();
         return view('panel.lista-rutas', [
-            'rutas' => Ruta::permitida()->orderBy('descripcion')
+            'rutas' => Ruta::delUsuario(Ruta::permitida())->orderBy('descripcion')
                 ->where('estado', 'A')
                 ->paginate(10),
             'cooperativa' => $user->cooperativa_id,
@@ -151,7 +151,7 @@ class RutaController extends Controller
 
         $user = Auth::user();
         return view('panel.lista-rutas', [
-            'rutas' => Ruta::permitida()->orderBy('descripcion')
+            'rutas' => Ruta::delUsuario(Ruta::permitida())->orderBy('descripcion')
                 ->where('estado', 'A')
                 ->paginate(10),
             'cooperativa' => $user->cooperativa_id,
@@ -351,7 +351,7 @@ class RutaController extends Controller
         $tipo_usuario = TipoUsuario::where('_id', Auth::user()->tipo_usuario_id)->first();
         $search = $request->input('search');
         $cooperativa = $request->input('cooperativa');
-        $rutas = Ruta::permitida($cooperativa)->orderBy('descripcion')->where(function ($query) use ($search) {
+        $rutas = Ruta::delUsuario(Ruta::permitida($cooperativa))->orderBy('descripcion')->where(function ($query) use ($search) {
             if ($search != '')
                 $query->where('descripcion', 'like', "%$search%");
         });
