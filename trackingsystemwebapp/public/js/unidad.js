@@ -1,6 +1,5 @@
 
 var actual_id = null;
-var TEXTO_AYUDA_RESPALDO = 'Su equipo GPS puede reemplazar al de otra unidad desde el monitoreo (letra <strong style="color:#2A62BC">R</strong>).';
 
 function mensajeValidacion(val) {
     if (val == null) return '';
@@ -395,7 +394,7 @@ function cleanForm(tipo_usuario_valor) {
     document.getElementById('rampa').checked=false;
     document.getElementById('respaldo').checked=false;
     document.getElementById('div-respaldo').classList.remove('has-error');
-    document.getElementById('span_respaldo').innerHTML = TEXTO_AYUDA_RESPALDO;
+    document.getElementById('span_respaldo').innerHTML = '';
     document.getElementById('atm').checked = false;
     document.getElementById('velocidad').value = '';
 

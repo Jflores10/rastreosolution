@@ -201,7 +201,6 @@ Cooperativas
                         <input type="checkbox" name="finalizar_despacho_anterior" id="finalizar_despacho_anterior" /> Finalizar despacho anterior al crear uno nuevo
                     </label>
                   </div>
-                  <small class="text-muted">Al crear un despacho se finalizan los despachos en curso anteriores de la misma unidad y conductor.</small>
               </div>
               <div class="form-group">
                   <div class="checkbox">
@@ -278,12 +277,10 @@ Cooperativas
                         <label class="checkbox-inline"><input type="checkbox" class="formato_ticket" value="2" /> Formato 2</label>
                         <label class="checkbox-inline"><input type="checkbox" class="formato_ticket" value="3" /> Formato 3</label>
                     </div>
-                    <small class="text-muted">Si marca varios, al imprimir se pregunta cuál usar. Sin marcar = Formato 1.</small>
                 </div>
                 <div class="form-group">
                     <label class="control-label" for="formato_whatsapp">Formato predeterminado para envío por WhatsApp</label>
                     <select class="form-control" id="formato_whatsapp" name="formato_whatsapp"></select>
-                    <small class="text-muted">Formato del ticket que se envía por WhatsApp al crear el despacho (solo entre los formatos marcados).</small>
                 </div>
               <div id="div-multa-tubo" class="form-group">
                   <label for="multa_tubo" class="col-sm-2 control-label">Multa tubo</label>

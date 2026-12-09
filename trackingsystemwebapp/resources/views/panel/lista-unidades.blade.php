@@ -271,7 +271,7 @@ Unidades
                     <div class="checkbox" id="div-respaldo">
                         <label><input type="checkbox" name="respaldo" id="respaldo"
                                       /> Unidad de respaldo</label>
-                        <span class="help-block" id="span_respaldo">Su equipo GPS puede reemplazar al de otra unidad desde el monitoreo (letra <strong style="color:#2A62BC">R</strong>).</span>
+                        <span class="help-block" id="span_respaldo"></span>
                     </div>
                       <div class="checkbox">
                           <label><input type="checkbox" name="control_velocidad" id="control_velocidad"
