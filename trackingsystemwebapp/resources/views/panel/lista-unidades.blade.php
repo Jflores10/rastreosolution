@@ -111,7 +111,13 @@ Unidades
                               <td><button onclick="editarUnidad('{{ url('/unidades/' . $unidad->_id) }}','{{$tipo_usuario_valor}}','{{ $unidad->_id }}');" data-toggle="modal" data-target="#modal-unidad" class="btn btn-primary"><i class="fa fa-edit"></i></button></td>
                             @endif
                             <td>{{ $unidad->placa }}</td>
-                            <td>{{ $unidad->descripcion }}</td>
+                            <td>{{ $unidad->descripcion }}
+                                @if ($unidad->respaldo === true)
+                                    <span class="label label-primary" title="{{ $unidad->vinculada_a ? 'Unidad de respaldo vinculada a ' . $unidad->vinculada_a_descripcion : 'Unidad de respaldo' }}">R{{ $unidad->vinculada_a ? ' → ' . $unidad->vinculada_a_descripcion : '' }}</span>
+                                @elseif (!empty($unidad->respaldada_por))
+                                    <span class="label label-default" title="Usa el equipo GPS de la unidad de respaldo {{ $unidad->respaldada_por_descripcion }}">GPS de {{ $unidad->respaldada_por_descripcion }}</span>
+                                @endif
+                            </td>
                             <td>{{ ($unidad->estado_movil!=null)?$unidad->estado_movil:""}}</td>
                             <td>{{ $unidad->contador_diario }}</td>
                             <td>{{ $unidad->contador_total}}</td>
@@ -261,6 +267,11 @@ Unidades
                     <div class="checkbox">
                         <label><input type="checkbox" name="rampa" id="rampa"
                                       /> Unidad con rampa</label>
+                    </div>
+                    <div class="checkbox" id="div-respaldo">
+                        <label><input type="checkbox" name="respaldo" id="respaldo"
+                                      /> Unidad de respaldo</label>
+                        <span class="help-block" id="span_respaldo">Su equipo GPS puede reemplazar al de otra unidad desde el monitoreo (letra <strong style="color:#2A62BC">R</strong>).</span>
                     </div>
                       <div class="checkbox">
                           <label><input type="checkbox" name="control_velocidad" id="control_velocidad"

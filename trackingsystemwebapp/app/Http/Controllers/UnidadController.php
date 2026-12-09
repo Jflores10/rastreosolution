@@ -13,6 +13,7 @@ use MongoDB\BSON\ObjectID;
 use phpDocumentor\Reflection\Types\Object_;
 use Validator;
 use App\Cooperativa;
+use App\Services\UnidadRespaldoService;
 use Excel;
 
 class UnidadController extends Controller
@@ -55,6 +56,8 @@ class UnidadController extends Controller
         ]);
         if ($validator->fails())
             return response()->json(['error' => true, 'messages' => $validator->errors()]);
+        else if (UnidadRespaldoService::imeiEnUso($request->input('imei')))
+            return response()->json(['error' => true, 'messages' => ['imei' => ['El IMEI ya está en uso por otra unidad.']]]);
         else
         {
             $unidad = Unidad::create([
@@ -74,6 +77,7 @@ class UnidadController extends Controller
                 'control_velocidad' =>(($request->input('control_velocidad'))=="true")?true:false,
                 'climatizada' =>(($request->input('climatizada'))=="true")?true:false,
                 'rampa' =>(($request->input('rampa'))=="true")?true:false,
+                'respaldo' =>(($request->input('respaldo'))=="true")?true:false,
                 'estado' =>$request->input('estado'),
                 'velocidad_actual'=>0,
                 'contador_total'=>0,
@@ -118,7 +122,10 @@ class UnidadController extends Controller
     {
         $unidad = Unidad::findOrFail($id);
 
-        if($request->input('imei')==$unidad->imei)
+        // Con un vínculo de respaldo activo, `imei` es el intercambiado: el formulario trabaja con el propio.
+        $imeiPropio = UnidadRespaldoService::imeiPropio($unidad);
+        $vinculada = !empty($unidad->imei_propio);
+        if($request->input('imei')==$imeiPropio)
             $validator = Validator::make($request->all(), [
                 'imei' => 'required',
                 'placa' => 'required',
@@ -151,9 +158,20 @@ class UnidadController extends Controller
 
         if ($validator->fails())
             return response()->json(['error' => true, 'messages' => $validator->errors()]);
+        else if ($request->input('imei') != $imeiPropio && UnidadRespaldoService::imeiEnUso($request->input('imei'), $unidad->_id))
+            return response()->json(['error' => true, 'messages' => ['imei' => ['El IMEI ya está en uso por otra unidad.']]]);
+        else if ($vinculada && $request->input('imei') != $imeiPropio)
+            return response()->json(['error' => true, 'messages' => ['imei' => ['La unidad está vinculada con una unidad de respaldo: desvincúlela antes de cambiar el IMEI.']]]);
+        else if ($request->exists('respaldo') && ($request->input('respaldo') == 'true') !== ($unidad->respaldo === true)
+            && (!empty($unidad->vinculada_a) || !empty($unidad->respaldada_por)))
+            return response()->json(['error' => true, 'messages' => ['respaldo' => ['La unidad tiene un vínculo de respaldo activo: desvincúlela antes de cambiar esta opción.']]]);
         else
         {
-            $unidad->imei = $request->input('imei');
+            if (!$vinculada)
+                $unidad->imei = $request->input('imei');
+            // Un navegador con el unidad.js anterior en caché no envía el campo: no se toca.
+            if ($request->exists('respaldo'))
+                $unidad->respaldo = $request->input('respaldo') == 'true';
             $unidad->placa = $request->input('placa');
             $unidad->descripcion = $request->input('descripcion');
             // Los grupos son por cooperativa: al cambiar de cooperativa la unidad sale de su grupo
@@ -180,6 +198,42 @@ class UnidadController extends Controller
             $unidad->save();
             return response()->json(['error' => false, 'unidad' => $unidad]);
         }
+    }
+
+    /** Estado del vínculo de una unidad de respaldo y unidades con las que se puede vincular. */
+    public function respaldo(UnidadRespaldoService $servicio, $id)
+    {
+        $respaldo = Unidad::where('_id', $id)->permitida()->firstOrFail();
+        return response()->json([
+            'unidad' => [
+                '_id' => (string) $respaldo->_id,
+                'descripcion' => $respaldo->descripcion,
+                'respaldo' => $respaldo->respaldo === true,
+                'vinculada_a' => $respaldo->vinculada_a,
+                'vinculada_a_descripcion' => $respaldo->vinculada_a_descripcion,
+            ],
+            'vinculables' => $respaldo->respaldo === true && empty($respaldo->vinculada_a)
+                ? $servicio->vinculables($respaldo) : [],
+        ]);
+    }
+
+    public function vincular(Request $request, UnidadRespaldoService $servicio, $id)
+    {
+        $respaldo = Unidad::where('_id', $id)->permitida()->firstOrFail();
+        $real = Unidad::where('_id', (string) $request->input('unidad'))->permitida()->first();
+        if ($real == null)
+            return response()->json(['error' => true, 'message' => 'Seleccione la unidad a vincular.']);
+        $error = $servicio->vincular($respaldo, $real);
+        return response()->json(['error' => $error !== null, 'message' => $error
+            ?: 'Unidad de respaldo ' . $respaldo->descripcion . ' vinculada a ' . $real->descripcion . '.']);
+    }
+
+    public function desvincular(UnidadRespaldoService $servicio, $id)
+    {
+        $respaldo = Unidad::where('_id', $id)->permitida()->firstOrFail();
+        $error = $servicio->desvincular($respaldo);
+        return response()->json(['error' => $error !== null, 'message' => $error
+            ?: 'Unidad de respaldo ' . $respaldo->descripcion . ' desvinculada.']);
     }
 
     public function destroy($id)

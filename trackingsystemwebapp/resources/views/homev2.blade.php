@@ -473,6 +473,17 @@
     }
     #ul_unidades .grupo-header.fuera-mapa .grupo-nombre { opacity: .55; }
     #ul_unidades li.grupo-colapsado { display: none !important; }
+    /* Unidades de respaldo: letra R (azul) al inicio de la fila; abre el modal de vínculo. */
+    .respaldo-r {
+        display: inline-block; min-width: 18px; height: 18px; padding: 0 4px; line-height: 16px;
+        border: 1px solid #2A62BC; border-radius: 4px; color: #2A62BC; background: #fff;
+        font-weight: 700; font-size: 12px; text-align: center; vertical-align: middle; cursor: pointer;
+    }
+    .respaldo-r:hover { background: #e8effa; }
+    .respaldo-r.vinculada { background: #2A62BC; color: #fff; }
+    .respaldo-r.vinculada:hover { background: #1f4c94; }
+    .respaldo-r-titulo, .respaldo-r-titulo:hover { cursor: default; background: #fff; color: #2A62BC; }
+    #ul_unidades li.unidad-respaldo { background: #f6f9fe; }
     #address {
         background-color: #fff;
         font-family: Roboto;
@@ -795,6 +806,49 @@ Dashboard
       </div>
     </div>
   </div>
+<!-- Unidad de respaldo: vincular / desvincular (se abre con la letra R del listado) -->
+<div class="modal fade" id="modal-respaldo" tabindex="-1" role="dialog" aria-labelledby="modalRespaldoLabel">
+    <div class="modal-dialog" role="document">
+      <div class="modal-content">
+        <div class="modal-header bg-primary text-white">
+          <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">
+            <span aria-hidden="true" style="color: #fff;">&times;</span>
+          </button>
+          <h4 class="modal-title" id="modalRespaldoLabel">
+            <span class="respaldo-r respaldo-r-titulo">R</span> Unidad de respaldo <strong id="respaldo-descripcion"></strong>
+          </h4>
+        </div>
+        <div class="modal-body">
+          <div id="respaldo-cargando" class="text-center text-muted"><i class="fa fa-spinner fa-spin"></i> Cargando...</div>
+
+          <div id="respaldo-libre" style="display:none">
+            <p>Seleccione la unidad cuyo equipo GPS está dañado. Mientras estén vinculadas, todo lo que envíe el GPS de esta unidad de respaldo (posición, recorridos, contadores, alertas) se guardará como si fuera de la unidad seleccionada.</p>
+            <div class="form-group">
+              <label for="respaldo-unidad">Vincular con la unidad</label>
+              <input type="text" id="respaldo-buscar" class="form-control" placeholder="Buscar por disco o placa..." autocomplete="off" />
+              <select id="respaldo-unidad" class="form-control" size="8" style="margin-top:6px"></select>
+              <span class="help-block" id="respaldo-sin-unidades" style="display:none">No hay unidades disponibles para vincular.</span>
+            </div>
+          </div>
+
+          <div id="respaldo-vinculada" style="display:none">
+            <div class="alert alert-info" style="margin-bottom:0">
+              <i class="fa fa-link"></i> Vinculada a la unidad <strong id="respaldo-vinculada-a"></strong>.<br/>
+              Los datos del GPS de esta unidad de respaldo se están guardando como los de <strong class="respaldo-vinculada-a-txt"></strong>.
+              Al desvincular, cada unidad vuelve a guardar los datos de su propio GPS.
+            </div>
+          </div>
+
+          <div id="respaldo-mensaje" class="alert alert-danger" style="display:none; margin-top:10px; margin-bottom:0"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-default" data-dismiss="modal"><i class="fa fa-times"></i> Cerrar</button>
+          <button type="button" class="btn btn-danger" id="btn-respaldo-desvincular" style="display:none" onclick="desvincularRespaldo()"><i class="fa fa-chain-broken"></i> Desvincular</button>
+          <button type="button" class="btn btn-primary" id="btn-respaldo-vincular" style="display:none" onclick="vincularRespaldo()"><i class="fa fa-link"></i> Vincular</button>
+        </div>
+      </div>
+    </div>
+</div>
 <!-- Modal -->
 <div class="modal fade" id="form" tabindex="-1" role="dialog" aria-labelledby="modalLabel">
     <div class="modal-dialog" role="document">
@@ -1008,7 +1062,13 @@ var gruposColapsados = {};      // grupo_id -> true (solo la lista; el mapa no c
     gruposPorId[SIN_GRUPO] = { id: SIN_GRUPO, nombre: 'Sin grupo', descripcion: '', color: '#9E9E9E' };
 })();
 
+// Unidades de respaldo: siempre al final del listado (con grupos, en su propia sección).
+var RESPALDO_GRUPO = '__respaldo__';
+var unidadesRespaldo = {};      // unidad_id -> true
+gruposPorId[RESPALDO_GRUPO] = { id: RESPALDO_GRUPO, nombre: 'Unidades de respaldo', descripcion: '', color: '#2A62BC' };
+
 function grupoDeUnidad(uid) {
+    if (unidadesRespaldo[String(uid)]) return RESPALDO_GRUPO;
     return grupoPorUnidad[String(uid)] || SIN_GRUPO;
 }
 
@@ -1041,7 +1101,7 @@ function agruparListaUnidades() {
         (porGrupo[gid] = porGrupo[gid] || []).push(li);
     });
 
-    GRUPOS_HOME.map(function (g) { return g.id; }).concat([SIN_GRUPO]).forEach(function (gid) {
+    GRUPOS_HOME.map(function (g) { return g.id; }).concat([SIN_GRUPO, RESPALDO_GRUPO]).forEach(function (gid) {
         var items = porGrupo[gid];
         if (!items || !items.length) return;
         var g = gruposPorId[gid];
@@ -1131,6 +1191,175 @@ $(document).on('click', '#ul_unidades .grupo-header .grupo-ver', function (e) {
     e.stopPropagation(); // no colapsar la sección
     toggleVerGrupo(this.parentNode.getAttribute('data-grupo'));
 });
+
+// =========================
+// UNIDADES DE RESPALDO
+// =========================
+// Letra R al inicio de la fila de una unidad de respaldo (vacía si no lo es). Rellena = vinculada.
+function htmlRespaldoLi(u) {
+    if (!u || u.respaldo !== true) return '';
+    var vinc = u.vinculada_a ? (u.vinculada_a_descripcion || '') : '';
+    var tip = vinc ? ('Respaldo vinculado a ' + vinc + ' (clic para desvincular)') : 'Unidad de respaldo (clic para vincular)';
+    return '<span class="respaldo-r-wrap"><span class="respaldo-r' + (vinc ? ' vinculada' : '') + '" title="' + escHtmlGrupo(tip) + '"' +
+        ' onclick="event.stopPropagation(); abrirModalRespaldo(\'' + escHtmlGrupo(String(u._id)) + '\');">R' +
+        (vinc ? ' &rarr; ' + escHtmlGrupo(vinc) : '') + '</span>&nbsp;</span>';
+}
+
+// Marca la fila como respaldo y la deja al final del listado (o en la sección de respaldo).
+function ubicarFilaRespaldo(li, u) {
+    if (!li || !u) return;
+    var uid = String(li.id);
+    var es = u.respaldo === true;
+    var antes = !!unidadesRespaldo[uid];
+    if (es) unidadesRespaldo[uid] = true; else delete unidadesRespaldo[uid];
+    li.classList.toggle('unidad-respaldo', es);
+    if (GRUPOS_HOME) {
+        if (es !== antes) agruparListaUnidades();
+        return;
+    }
+    var ul = document.getElementById('ul_unidades');
+    if (!ul) return;
+    var sig = li.nextElementSibling;
+    if (es && sig && !sig.classList.contains('unidad-respaldo')) {
+        ul.appendChild(li);
+    } else if (!es && antes) {
+        // Dejó de ser respaldo: vuelve antes de las de respaldo
+        var primeraResp = ul.querySelector('li.unidad-respaldo');
+        if (primeraResp) ul.insertBefore(li, primeraResp);
+    }
+}
+
+var respaldoActual = null;      // { _id, descripcion, vinculada_a, ... } en el modal
+var respaldoVinculables = [];
+
+function csrfTokenHome() {
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta) return meta.getAttribute('content');
+    var inp = document.querySelector('input[name="_token"]');
+    return inp ? inp.value : '';
+}
+
+function mensajeRespaldo(txt) {
+    var m = document.getElementById('respaldo-mensaje');
+    m.style.display = txt ? '' : 'none';
+    m.textContent = txt || '';
+}
+
+function abrirModalRespaldo(uid) {
+    respaldoActual = null;
+    respaldoVinculables = [];
+    mensajeRespaldo('');
+    $('#respaldo-cargando').show();
+    $('#respaldo-libre, #respaldo-vinculada, #btn-respaldo-vincular, #btn-respaldo-desvincular').hide();
+    var cuModal = obtenerCurrentUContador(document.getElementById(uid));
+    $('#respaldo-descripcion').text(cuModal ? (cuModal.descripcion || '') : '');
+    $('#modal-respaldo').modal('show');
+
+    $.get('{{ url('/unidades') }}/' + encodeURIComponent(uid) + '/respaldo', function (data) {
+        respaldoActual = data.unidad;
+        respaldoVinculables = data.vinculables || [];
+        $('#respaldo-cargando').hide();
+        $('#respaldo-descripcion').text(respaldoActual.descripcion || '');
+        // El estado del servidor manda: corrige la fila si estaba desactualizada
+        actualizarFilaRespaldo(respaldoActual);
+        if (!respaldoActual.respaldo) {
+            mensajeRespaldo('La unidad ya no está marcada como unidad de respaldo.');
+        } else if (respaldoActual.vinculada_a) {
+            $('#respaldo-vinculada-a, .respaldo-vinculada-a-txt').text(respaldoActual.vinculada_a_descripcion || '');
+            $('#respaldo-vinculada, #btn-respaldo-desvincular').show();
+        } else {
+            $('#respaldo-buscar').val('');
+            pintarVinculables('');
+            $('#respaldo-libre, #btn-respaldo-vincular').show();
+            setTimeout(function () { $('#respaldo-buscar').focus(); }, 300);
+        }
+    }, 'json').fail(function () {
+        $('#respaldo-cargando').hide();
+        mensajeRespaldo('No se pudo cargar la unidad de respaldo. Intente de nuevo.');
+    });
+}
+
+function pintarVinculables(filtro) {
+    var sel = document.getElementById('respaldo-unidad');
+    var previo = sel.value;
+    var f = String(filtro || '').trim().toLowerCase();
+    sel.innerHTML = '';
+    respaldoVinculables.forEach(function (u) {
+        var txt = (u.descripcion || '') + (u.placa ? ' - ' + u.placa : '');
+        if (f && txt.toLowerCase().indexOf(f) === -1) return;
+        var o = document.createElement('option');
+        o.value = u._id;
+        o.textContent = txt;
+        sel.appendChild(o);
+    });
+    if (previo) sel.value = previo;
+    if (!sel.value && sel.options.length === 1) sel.selectedIndex = 0;
+    $('#respaldo-sin-unidades').toggle(respaldoVinculables.length === 0);
+}
+
+$(document).on('input', '#respaldo-buscar', function () { pintarVinculables(this.value); });
+$(document).on('dblclick', '#respaldo-unidad option', function () { vincularRespaldo(); });
+$(document).on('keydown', '#respaldo-buscar', function (e) {
+    if (e.keyCode === 13) { e.preventDefault(); vincularRespaldo(); }
+});
+
+function postRespaldo(accion, datos, boton) {
+    if (!respaldoActual) return;
+    mensajeRespaldo('');
+    var $b = $(boton).prop('disabled', true);
+    datos._token = csrfTokenHome();
+    $.post('{{ url('/unidades') }}/' + encodeURIComponent(respaldoActual._id) + '/respaldo/' + accion, datos, function (r) {
+        $b.prop('disabled', false);
+        if (r.error) { mensajeRespaldo(r.message || 'No se pudo completar la acción.'); return; }
+        $('#modal-respaldo').modal('hide');
+        if (typeof toastr !== 'undefined') toastr.success(r.message);
+        // Refresca la fila de la R con el estado nuevo
+        $.get('{{ url('/unidades') }}/' + encodeURIComponent(respaldoActual._id) + '/respaldo', function (d) {
+            actualizarFilaRespaldo(d.unidad);
+        }, 'json');
+    }, 'json').fail(function () {
+        $b.prop('disabled', false);
+        mensajeRespaldo('No se pudo completar la acción. Intente de nuevo.');
+    });
+}
+
+function vincularRespaldo() {
+    var sel = document.getElementById('respaldo-unidad');
+    if (!sel || !sel.value) { mensajeRespaldo('Seleccione la unidad a vincular.'); return; }
+    var nombre = sel.options[sel.selectedIndex].textContent;
+    if (!confirm('¿Vincular la unidad de respaldo ' + (respaldoActual.descripcion || '') + ' con ' + nombre + '?\n\n' +
+        'Los datos de su GPS se guardarán como los de ' + nombre + ' hasta que la desvincule.')) return;
+    postRespaldo('vincular', { unidad: sel.value }, '#btn-respaldo-vincular');
+}
+
+function desvincularRespaldo() {
+    if (!confirm('¿Desvincular la unidad de respaldo ' + (respaldoActual.descripcion || '') + ' de ' +
+        (respaldoActual.vinculada_a_descripcion || '') + '?\n\nCada unidad volverá a guardar los datos de su propio GPS.')) return;
+    postRespaldo('desvincular', {}, '#btn-respaldo-desvincular');
+}
+
+// Actualiza la R de la fila (y los datos guardados de la fila) con el estado del vínculo.
+function actualizarFilaRespaldo(u) {
+    if (!u || !u._id) return;
+    var li = document.getElementById(String(u._id));
+    if (!li) return;
+    // Los datos de la fila están en el ícono ('i' + id) tras la carga y en el li tras un update
+    var cu = obtenerCurrentUContador(li) || {};
+    [cu, li.currentU].forEach(function (x) {
+        if (!x) return;
+        x.respaldo = u.respaldo;
+        x.vinculada_a = u.vinculada_a || null;
+        x.vinculada_a_descripcion = u.vinculada_a_descripcion || null;
+    });
+    var wrap = li.querySelector('.respaldo-r-wrap');
+    var html = htmlRespaldoLi(Object.assign({}, cu, { _id: u._id }));
+    if (wrap) {
+        if (html) wrap.outerHTML = html; else wrap.parentNode.removeChild(wrap);
+    } else if (html) {
+        li.insertAdjacentHTML('afterbegin', html);
+    }
+    ubicarFilaRespaldo(li, cu);
+}
 
 function iniciarSSEGlobal() {
     if (SSE_CONNECTED) return;
@@ -2656,7 +2885,13 @@ function updateUnidadInList(unidad, opts) {
             if (unidad.contador_diario === undefined && prev.contador_diario != null) unidad.contador_diario = prev.contador_diario;
             if (unidad.contador_img === undefined && prev.contador_img != null) unidad.contador_img = prev.contador_img;
             if (typeof unidad.numvuelta === 'undefined' && typeof prev.numvuelta !== 'undefined') unidad.numvuelta = prev.numvuelta;
-            
+            // Respaldo: un payload sin el campo `respaldo` no trae el documento completo; se conserva el vínculo.
+            if (typeof unidad.respaldo === 'undefined' && typeof prev.respaldo !== 'undefined') {
+                unidad.respaldo = prev.respaldo;
+                unidad.vinculada_a = prev.vinculada_a;
+                unidad.vinculada_a_descripcion = prev.vinculada_a_descripcion;
+            }
+
             // Preserve sentido (direction) if incoming payload lacks it
             //if ((!unidad.sentido || unidad.sentido === '') && prev.sentido) unidad.sentido = prev.sentido;
         }
@@ -2669,6 +2904,11 @@ function updateUnidadInList(unidad, opts) {
             if (unidad.contador_diario === undefined && pIcon.contador_diario != null) unidad.contador_diario = pIcon.contador_diario;
             if (unidad.contador_img === undefined && pIcon.contador_img != null) unidad.contador_img = pIcon.contador_img;
             if (typeof unidad.numvuelta === 'undefined' && typeof pIcon.numvuelta !== 'undefined') unidad.numvuelta = pIcon.numvuelta;
+            if (typeof unidad.respaldo === 'undefined' && typeof pIcon.respaldo !== 'undefined') {
+                unidad.respaldo = pIcon.respaldo;
+                unidad.vinculada_a = pIcon.vinculada_a;
+                unidad.vinculada_a_descripcion = pIcon.vinculada_a_descripcion;
+            }
         }
     } catch (e) {
         console.warn('Merge existing meta failed', e);
@@ -2846,7 +3086,7 @@ function updateUnidadInList(unidad, opts) {
     // Generar exactamente el HTML con el mismo look según estado
     switch (estado) {
         case 'D':
-            html += '' +
+            html += htmlRespaldoLi(unidad) +
                 ((unidad.climatizada==true)?'<img src="../images/snowflake.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                 ((unidad.rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                 vueltaHtml + sentido + ignicionHtml + '<i id="' + iId + '" onclick="velocimetro_change('+ (unidad.velocidad_actual || 0) +');" class="fa fa-bus" style="color:#F44336"></i>&nbsp' +
@@ -2866,7 +3106,7 @@ function updateUnidadInList(unidad, opts) {
             break;
 
         case 'E':
-            html += '' +
+            html += htmlRespaldoLi(unidad) +
                 ((unidad.climatizada==true)?'<img src="../images/snowflake.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                 ((unidad.rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                 vueltaHtml + ignicionHtml + '<i id="' + iId + '" onclick="velocimetro_change('+ (unidad.velocidad_actual || 0) +');" class="fa fa-bus" style="color:#f49a16"></i>&nbsp' + (unidad.descripcion||'') +
@@ -2885,7 +3125,7 @@ function updateUnidadInList(unidad, opts) {
             break;
 
         case 'M':
-            html += '' +
+            html += htmlRespaldoLi(unidad) +
                 ((unidad.climatizada==true)?'<img src="../images/snowflake.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                 ((unidad.rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                 vueltaHtml + sentido + ignicionHtml + '<i id="' + iId + '" onclick="velocimetro_change('+ (unidad.velocidad_actual || 0) +');" class="fa fa-bus" style="color:#00AA88"></i>&nbsp' + (unidad.descripcion||'') +
@@ -2904,7 +3144,7 @@ function updateUnidadInList(unidad, opts) {
             break;
 
         default:
-            html += '' +
+            html += htmlRespaldoLi(unidad) +
                 ((unidad.climatizada==true)?'<img src="../images/snowflake.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                 ((unidad.rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                 vueltaHtml + ignicionHtml + '<i id="' + iId + '" onclick="velocimetro_change('+ (unidad.velocidad_actual || 0) +');" class="fa fa-bus" style="color:#990073"></i>&nbsp' + (unidad.descripcion||'') +
@@ -2941,6 +3181,7 @@ function updateUnidadInList(unidad, opts) {
     }
 
     li.innerHTML = html;
+    ubicarFilaRespaldo(li, unidad);
     aplicarIconoListaUnidad(document.getElementById(iId), unidad);
     // Si la unidad está en modo BUFF, re-aplicar la clase de parpadeo
     // (li.innerHTML la borra al reconstruir el contenido)
@@ -5590,6 +5831,7 @@ $("#velocimetro").myfunc({divFact:10});
                         unidad_stop++;
                         ul.append(
                                 '<li class="list-group-item" id=\''+ data.unidades[i]._id + '\'>'+
+                                htmlRespaldoLi(data.unidades[i]) +
                                     ((data.unidades[i].climatizada==true)?'<img src="../images/snowflake.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                                     ((data.unidades[i].rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                                 vueltaHtmlI+sentido+ignicionHtmlI+'<i id="' + iId + '" onclick="velocimetro_change('+data.unidades[i].velocidad_actual+');$(\'#progress\').modal(\'show\');selectUnidad(\''+ data.unidades[i]._id+'\',\''+fecha_gps_marker+'\',\''+fecha_servidor+'\',1);" class="fa fa-bus" style="color:#F44336"></i>&nbsp'+ 
@@ -5612,6 +5854,7 @@ $("#velocimetro").myfunc({divFact:10});
                         unidad_e++;
                         ul.append(
                                 '<li class="list-group-item" id=\''+ data.unidades[i]._id + '\'>'+
+                                htmlRespaldoLi(data.unidades[i]) +
                                     ((data.unidades[i].climatizada==true)?'<img src="../images/snowflake.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                                     ((data.unidades[i].rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                                 vueltaHtmlI+ignicionHtmlI+'<i id="' + iId + '" onclick="velocimetro_change('+data.unidades[i].velocidad_actual+');$(\'#progress\').modal(\'show\');selectUnidad(\''+ data.unidades[i]._id+'\',\''+fecha_gps_marker+'\',\''+fecha_servidor+'\',1);" class="fa fa-bus" style="color:#f49a16"></i>&nbsp'+ data.unidades[i].descripcion
@@ -5634,6 +5877,7 @@ $("#velocimetro").myfunc({divFact:10});
                         unidad_movimiento++;
                         ul.append(
                                 '<li class="list-group-item" id=\''+ data.unidades[i]._id + '\'>'+
+                                htmlRespaldoLi(data.unidades[i]) +
                                     ((data.unidades[i].climatizada==true)?'<img src="../images/snowflake.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                                     ((data.unidades[i].rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                                 vueltaHtmlI+sentido+ignicionHtmlI+'<i id="' + iId + '" onclick="velocimetro_change('+data.unidades[i].velocidad_actual+');$(\'#progress\').modal(\'show\');selectUnidad(\''+ data.unidades[i]._id+'\',\''+fecha_gps_marker+'\',\''+fecha_servidor+'\',1);" class="fa fa-bus" style="color:#00AA88"></i>&nbsp'+ data.unidades[i].descripcion
@@ -5658,6 +5902,7 @@ $("#velocimetro").myfunc({divFact:10});
                         unidad_no++;
                         ul.append(
                                 '<li class="list-group-item" id=\'' + data.unidades[i]._id + '\'>' +
+                                htmlRespaldoLi(data.unidades[i]) +
                                 ((data.unidades[i].climatizada==true)?'<img src="../images/snowflake.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                                 ((data.unidades[i].rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                                 vueltaHtmlI+ignicionHtmlI+'<i id="' + iId + '" onclick="velocimetro_change('+data.unidades[i].velocidad_actual+');$(\'#progress\').modal(\'show\');selectUnidad(\''+ data.unidades[i]._id+'\',\''+fecha_gps_marker+'\',\''+fecha_servidor+'\',1);" class="fa fa-bus" style="color:#990073"></i>&nbsp' + data.unidades[i].descripcion 
@@ -5763,6 +6008,18 @@ $("#velocimetro").myfunc({divFact:10});
                     try { syncPuertaDelanteraprCronometroLi(_rowPuerta, currentU); } catch (ePuerta) {}
                 }
                 try { aplicarTitileoVoltajeUnidad(data.unidades[i]._id, data.unidades[i]); } catch (eVolt) {}
+            }
+
+            // Unidades de respaldo: siempre al final del listado (con grupos, en su propia sección)
+            unidadesRespaldo = {};
+            var _ulResp = document.getElementById('ul_unidades');
+            for (var _r = 0; _r < data.unidades.length; _r++) {
+                if (data.unidades[_r].respaldo !== true) continue;
+                var _liResp = document.getElementById(data.unidades[_r]._id);
+                if (!_liResp) continue;
+                unidadesRespaldo[String(data.unidades[_r]._id)] = true;
+                _liResp.classList.add('unidad-respaldo');
+                if (!GRUPOS_HOME && _ulResp) _ulResp.appendChild(_liResp);
             }
 
             $('#cantidad_no').text(unidad_no);

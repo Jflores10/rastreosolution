@@ -25,6 +25,7 @@ function editarConductor(url,tipo_usuario_valor)
         celular.value = (data.celular != undefined)?data.celular:null;
         operadora.value = (data.operadora != undefined)?data.operadora:null;
         tipo_licencia.value= (data.tipo_licencia != undefined)?data.tipo_licencia:null;
+        document.getElementById('fecha_caducidad_licencia').value = (data.fecha_caducidad_licencia != undefined) ? data.fecha_caducidad_licencia : '';
         if(tipo_usuario_valor==1)
             document.getElementById('cooperativa_id').value=data.cooperativa_id;
     }, "json");
@@ -51,6 +52,8 @@ function crearConductor(url, tipo_usuario_valor, id_cooperativa)
     div_nombre.classList.remove('has-error');
     document.getElementById('div-codigo').classList.remove('has-error');
     document.getElementById('span_codigo').innerHTML = '';
+    document.getElementById('div-fecha-caducidad-licencia').classList.remove('has-error');
+    document.getElementById('span_fecha_caducidad_licencia').innerHTML = '';
 
     var cooperativa_id;
     var div_cooperativa=null;
@@ -77,7 +80,8 @@ function crearConductor(url, tipo_usuario_valor, id_cooperativa)
         telefono : telefono.value,
         celular : celular.value,
         operadora : operadora.value,
-        tipo_licencia: tipo_licencia.value
+        tipo_licencia: tipo_licencia.value,
+        fecha_caducidad_licencia: document.getElementById('fecha_caducidad_licencia').value
     }, function( data ) {
         if (data.error == false){
             alert('El conductor ha sido creado con éxito.');
@@ -110,6 +114,8 @@ function actualizarConductor(url, tipo_usuario_valor, id_cooperativa)
     div_nombre.classList.remove('has-error');
     document.getElementById('div-codigo').classList.remove('has-error');
     document.getElementById('span_codigo').innerHTML = '';
+    document.getElementById('div-fecha-caducidad-licencia').classList.remove('has-error');
+    document.getElementById('span_fecha_caducidad_licencia').innerHTML = '';
 
     var cooperativa_id;
     var div_cooperativa=null;
@@ -136,6 +142,7 @@ function actualizarConductor(url, tipo_usuario_valor, id_cooperativa)
         celular : celular.value,
         operadora : operadora.value,
         tipo_licencia : tipo_licencia.value,
+        fecha_caducidad_licencia : document.getElementById('fecha_caducidad_licencia').value,
         _method : 'PUT' }, function( data ) {
         if (data.error == false){
             alert('El conductor ha sido actualizado con éxito.');
@@ -187,6 +194,11 @@ function mensajesError(data,div_cedula,span_cedula,div_nombre,span_nombre,div_co
         document.getElementById('span_codigo').innerHTML = '<strong>' + data.messages.codigo + '</strong>';
     }
 
+    if (data.messages.hasOwnProperty('fecha_caducidad_licencia')){
+        document.getElementById('div-fecha-caducidad-licencia').classList.add('has-error');
+        document.getElementById('span_fecha_caducidad_licencia').innerHTML = '<strong>' + data.messages.fecha_caducidad_licencia + '</strong>';
+    }
+
     if(div_cooperativa!=null)
     {
         if (data.messages.hasOwnProperty('cooperativa_id')){
@@ -214,6 +226,9 @@ function cleanForm(tipo_usuario_valor) {
     document.getElementById('telefono').value = '';
     document.getElementById('celular').value = '';
     document.getElementById('direccion').value = '';
+    document.getElementById('fecha_caducidad_licencia').value = '';
+    document.getElementById('span_fecha_caducidad_licencia').innerHTML = '';
+    document.getElementById('div-fecha-caducidad-licencia').classList.remove('has-error');
 
     document.getElementById('div-nombre').classList.remove('has-error');
     document.getElementById('div-cedula').classList.remove('has-error');

@@ -198,6 +198,14 @@ Cooperativas
               <div class="form-group">
                   <div class="checkbox">
                     <label>
+                        <input type="checkbox" name="finalizar_despacho_anterior" id="finalizar_despacho_anterior" /> Finalizar despacho anterior al crear uno nuevo
+                    </label>
+                  </div>
+                  <small class="text-muted">Al crear un despacho se finalizan los despachos en curso anteriores de la misma unidad y conductor.</small>
+              </div>
+              <div class="form-group">
+                  <div class="checkbox">
+                    <label>
                         <input type="checkbox" name="redondear_tiempos_atraso" id="redondear_tiempos_atraso" /> Redondear tiempos de atraso (hacia arriba)
                     </label>
                   </div>

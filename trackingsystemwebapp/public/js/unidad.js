@@ -1,5 +1,6 @@
 
 var actual_id = null;
+var TEXTO_AYUDA_RESPALDO = 'Su equipo GPS puede reemplazar al de otra unidad desde el monitoreo (letra <strong style="color:#2A62BC">R</strong>).';
 
 function mensajeValidacion(val) {
     if (val == null) return '';
@@ -24,7 +25,8 @@ function editarUnidad(url, tipo_usuario_valor, unidadId)
         if (tipo_usuario_valor == 1 || tipo_usuario_valor == '1') {
             document.getElementById('cooperativa_id').value = data.cooperativa_id || '';
         }
-        document.getElementById('imei').value = data.imei || '';
+        // Con un vínculo de respaldo activo se edita el IMEI del equipo propio.
+        document.getElementById('imei').value = data.imei_propio || data.imei || '';
         document.getElementById('tipo_unidad_id').value = data.tipo_unidad_id || '';
         document.getElementById('marca').value = data.marca || '';
         document.getElementById('modelo').value = data.modelo || '';
@@ -41,6 +43,7 @@ function editarUnidad(url, tipo_usuario_valor, unidadId)
         document.getElementById('control_velocidad').checked = !!data.control_velocidad;
         document.getElementById('climatizada').checked = !!data.climatizada;
         document.getElementById('rampa').checked = !!data.rampa;
+        document.getElementById('respaldo').checked = data.respaldo === true;
     }, 'json').fail(function () {
         alert('No se pudo cargar la unidad. Intente de nuevo.');
         actual_id = null;
@@ -140,6 +143,7 @@ function crearUnidad(url, tipo_usuario_valor, id_cooperativa)
             control_velocidad:control_velocidad.checked,
             climatizada:climatizada.checked,
             rampa:rampa.checked,
+            respaldo: document.getElementById('respaldo').checked,
             placa:placa.value,
             imei:imei.value,
             atm: atm,
@@ -243,6 +247,7 @@ function actualizarUnidad(url, tipo_usuario_valor, id_cooperativa)
         control_velocidad:control_velocidad.checked,
         climatizada:climatizada.checked,
         rampa:rampa.checked,
+        respaldo: document.getElementById('respaldo').checked,
         placa:placa.value,
         imei:imei.value,
         atm: atm,
@@ -300,6 +305,11 @@ function mensajesError(data,div_descripcion,span_descripcion, div_cooperativa,sp
     if (data.messages.hasOwnProperty('imei')){
         div_imei.classList.add('has-error');
         span_imei.innerHTML = '<strong>' + data.messages.imei + '</strong>';
+    }
+
+    if (data.messages.hasOwnProperty('respaldo')){
+        document.getElementById('div-respaldo').classList.add('has-error');
+        document.getElementById('span_respaldo').innerHTML = '<strong>' + mensajeValidacion(data.messages.respaldo) + '</strong>';
     }
 
     if(div_cooperativa!=null)
@@ -383,6 +393,9 @@ function cleanForm(tipo_usuario_valor) {
     document.getElementById('desconexion_sistema').checked=false;
     document.getElementById('climatizada').checked=false;
     document.getElementById('rampa').checked=false;
+    document.getElementById('respaldo').checked=false;
+    document.getElementById('div-respaldo').classList.remove('has-error');
+    document.getElementById('span_respaldo').innerHTML = TEXTO_AYUDA_RESPALDO;
     document.getElementById('atm').checked = false;
     document.getElementById('velocidad').value = '';
 

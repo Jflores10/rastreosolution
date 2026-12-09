@@ -2814,9 +2814,43 @@ class DespachoController extends Controller
 
             $unidad->update(['sentido' => "i"]);
 
+            if ($coop != null && $coop->finalizar_despacho_anterior === true)
+                $this->finalizarDespachosAnteriores($despacho);
+
             return $despacho;
         } else
             return null;
+    }
+
+    /**
+     * Opción de cooperativa "Finalizar despacho anterior al crear uno nuevo":
+     * finaliza los despachos en curso (estado P) de la misma unidad y conductor
+     * que salieron antes del despacho nuevo. No toca los programados a futuro
+     * (p. ej. varios despachos importados para más tarde en el día).
+     */
+    private function finalizarDespachosAnteriores($nuevo)
+    {
+        // Las fechas de despacho se guardan como hora local con 5 horas restadas.
+        $ahora = Carbon::now();
+        date_sub($ahora, date_interval_create_from_date_string('5 hours'));
+        $ahora = new UTCDateTime($ahora->getTimestamp() * 1000);
+
+        $anteriores = Despacho::where('unidad_id', $nuevo->unidad_id)
+            ->where('conductor_id', $nuevo->conductor_id)
+            ->where('estado', 'P')
+            ->where('_id', '!=', $nuevo->_id)
+            ->where('fecha', '<', $nuevo->fecha)
+            ->where('fecha', '<=', $ahora)
+            ->get();
+
+        foreach ($anteriores as $anterior) {
+            try {
+                $this->end(request(), $anterior->_id);
+            } catch (\Throwable $e) {
+                \Log::error('No se pudo finalizar el despacho anterior ' . $anterior->_id
+                    . ' al crear el despacho ' . $nuevo->_id . ': ' . $e->getMessage());
+            }
+        }
     }
 
     public function show($id)

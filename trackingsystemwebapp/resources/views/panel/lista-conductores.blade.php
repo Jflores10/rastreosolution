@@ -191,6 +191,11 @@ Conductores
                                 <option value="G">G</option>
                             </select>
                         </div>
+                        <div id="div-fecha-caducidad-licencia" class="form-group">
+                            <label for="fecha_caducidad_licencia">Fecha de caducidad de la licencia</label>
+                            <input type="date" name="fecha_caducidad_licencia" id="fecha_caducidad_licencia" class="form-control" placeholder="(Opcional)"/>
+                            <span class="help-block" id="span_fecha_caducidad_licencia"></span>
+                        </div>
                         <div class="form-group">
                             <label for="celular">Celular</label>
                             <input type="text" id="celular" class="form-control" placeholder="(Opcional)"/>

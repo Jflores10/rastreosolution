@@ -9,7 +9,7 @@ class Conductor extends Moloquent
     protected $fillable = [
         'cedula','nombre','estado' ,'creador_id', 'modificador_id', 'cooperativa_id',
         'direccion', 'operadora', 'telefono', 'celular', 'email','tipo_licencia',
-        'exportado_atm','fecha_exportacion', 'codigo'
+        'exportado_atm','fecha_exportacion', 'codigo', 'fecha_caducidad_licencia'
     ];
 
     // "nombre_mostrar" viaja también en el JSON (pantallas que arman el ticket/reporte en JS).

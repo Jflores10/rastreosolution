@@ -40,6 +40,7 @@ function editarCooperativa(url)
         despachos_job.checked=(data.despachos_job == 'S');
         importador_despachos.checked = data.importador_despachos??false;
         finalizacion_automatica.checked = data.finalizacion_automatica??false;
+        document.getElementById('finalizar_despacho_anterior').checked = data.finalizar_despacho_anterior === true;
         redondear_tiempos_atraso.checked = data.redondear_tiempos_atraso??false;
         pto_bloques.checked = data.pto_bloques??false;
         distancia_haversine.checked = data.distancia_haversine??false;
@@ -113,6 +114,7 @@ function crearCooperativa(url)
         email : email,
         importador_despachos: importador_despachos.checked,
         finalizacion_automatica: finalizacion_automatica.checked,
+        finalizar_despacho_anterior: document.getElementById('finalizar_despacho_anterior').checked,
         redondear_tiempos_atraso: redondear_tiempos_atraso.checked,
         pto_bloques: pto_bloques.checked,
         distancia_haversine: distancia_haversine.checked,
@@ -190,6 +192,7 @@ function actualizarCooperativa(url)
         email : email,
         importador_despachos: importador_despachos.checked,
         finalizacion_automatica: finalizacion_automatica.checked,
+        finalizar_despacho_anterior: document.getElementById('finalizar_despacho_anterior').checked,
         redondear_tiempos_atraso: redondear_tiempos_atraso.checked,
         pto_bloques: pto_bloques.checked,
         distancia_haversine: distancia_haversine.checked,
@@ -344,6 +347,7 @@ function cleanForm() {
     document.getElementById('mascara').checked = false;
     document.getElementById('importador_despachos').checked = false;
     document.getElementById('finalizacion_automatica').checked = false;
+    document.getElementById('finalizar_despacho_anterior').checked = false;
     document.getElementById('redondear_tiempos_atraso').checked = false;
     document.getElementById('pto_bloques').checked = false;
     document.getElementById('direcciones_tiempo_real').checked = false;

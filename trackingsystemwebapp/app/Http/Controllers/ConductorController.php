@@ -35,6 +35,7 @@ class ConductorController extends Controller
             'direccion' => 'nullable|max:255',
             'telefono' => 'nullable|max:20',
             'tipo_licencia' => 'nullable|max:20',
+            'fecha_caducidad_licencia' => 'nullable|date_format:Y-m-d',
             'celular' => 'nullable',
             'operadora' => 'nullable|max:5',
             'codigo' => ['nullable', 'max:20', 'regex:/^\S+$/']
@@ -61,6 +62,7 @@ class ConductorController extends Controller
                 'operadora' => $request->input('operadora'),
                 'telefono' => $request->input('telefono'),
                 'tipo_licencia' => $request->input('tipo_licencia'),
+                'fecha_caducidad_licencia' => $request->input('fecha_caducidad_licencia') ?: null,
                 'celular' => $request->input('celular'),
                 'exportado_atm' => 'P'
             ]);
@@ -84,6 +86,7 @@ class ConductorController extends Controller
             'direccion' => 'nullable|max:255',
             'telefono' => 'nullable|max:20',
             'tipo_licencia' => 'nullable|max:20',
+            'fecha_caducidad_licencia' => 'nullable|date_format:Y-m-d',
             'celular' => 'nullable',
             'operadora' => 'nullable|max:5',
             'codigo' => ['nullable', 'max:20', 'regex:/^\S+$/']
@@ -109,6 +112,7 @@ class ConductorController extends Controller
             $conductor->telefono = $request->input('telefono');
             $conductor->celular = $request->input('celular');
             $conductor->tipo_licencia=$request->input('tipo_licencia');
+            $conductor->fecha_caducidad_licencia = $request->input('fecha_caducidad_licencia') ?: null;
             $conductor->exportado_atm='P';
             $conductor->save();
             return response()->json(['error' => false, 'conductor' => $conductor]);

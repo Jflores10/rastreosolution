@@ -66,6 +66,7 @@ class CooperativaController extends Controller
                 'email' => $request->input('email'),
                 'importador_despachos' => $request->input('importador_despachos') == 'true'?true:false,
                 'finalizacion_automatica' => $request->input('finalizacion_automatica')  == 'true'?true:false,
+                'finalizar_despacho_anterior' => $request->input('finalizar_despacho_anterior') == 'true'?true:false,
                 'redondear_tiempos_atraso' => $request->input('redondear_tiempos_atraso') == 'true'?true:false,
                 'pto_bloques' => $request->input('pto_bloques') == 'true'?true:false,
                 'distancia_haversine' => $request->input('distancia_haversine') == 'true'?true:false,
@@ -130,6 +131,8 @@ class CooperativaController extends Controller
             $cooperativa->mascara = $request->input('mascara');
             $cooperativa->importador_despachos = $request->input('importador_despachos')  == 'true'?true:false;
             $cooperativa->finalizacion_automatica = $request->input('finalizacion_automatica')  == 'true'?true:false;
+            if ($request->exists('finalizar_despacho_anterior'))
+                $cooperativa->finalizar_despacho_anterior = $request->input('finalizar_despacho_anterior') == 'true'?true:false;
             $cooperativa->redondear_tiempos_atraso = $request->input('redondear_tiempos_atraso') == 'true'?true:false;
             $cooperativa->pto_bloques = $request->input('pto_bloques') == 'true'?true:false;
             $cooperativa->distancia_haversine = $request->input('distancia_haversine') == 'true'?true:false;

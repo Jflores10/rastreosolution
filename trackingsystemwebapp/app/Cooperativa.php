@@ -9,7 +9,7 @@ class Cooperativa extends Moloquent
     protected $fillable = [
         'descripcion','multa_tubo','estado' ,'creador_id', 'modificador_id', 'recorrido','cooperativa_id','punto_control_id',
         'taxis', 'ruc', 'despachos_atm', 'email','despachos_job','mascara',
-        'importador_despachos', 'finalizacion_automatica',
+        'importador_despachos', 'finalizacion_automatica', 'finalizar_despacho_anterior',
         'redondear_tiempos_atraso', 'tolerancia_buffer_minutos','pto_bloques','dia_inicial','hora_sync','distancia_haversine','trafico',
         'direcciones_tiempo_real', 'despacho_whatsapp', 'formatos_ticket', 'formato_whatsapp',
         'maneja_grupos', 'ocultar_contador_diario', 'contador_manual', 'valor_punto'
