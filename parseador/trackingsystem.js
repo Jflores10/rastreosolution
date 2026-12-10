@@ -2341,6 +2341,7 @@ function onClientConnected(socket) {
         let fechaSend = 10;
         let data = message.split(',');
         console.log(`[contador-log] GTDAT TRAMA imei=${data[imei]} flag=${data[flag]} sensor=${data[deviceName]} valor=${data[count]} status=${data[status]} fecha=${data[fechaSend]} buff=${isBuffMessage} | cruda=${String(message).trim()}`);
+        // >>> CONTADOR_GTDAT_PURO (sin BD; test/contadores.test.js lo carga desde aquí)
         const MAX_COUNT = 65535;
         const MAX_COUNT_C2 = 999999;
         // Techos de hardware: P1/C1 = 16 bits; P2/P3/C2 (y similares) = hasta MAX_COUNT_C2.
@@ -2451,15 +2452,32 @@ function onClientConnected(socket) {
             return { contador_inicial: 0, contador_diario: diario, contador_diario_base: nuevaBase, reinicioAuto: true };
           }
 
+          // Re-base: la lectura pasa a ser la nueva línea base y el diario acumulado se conserva
+          // como base, para que las lecturas siguientes sigan sumando desde aquí.
+          const rebase = function (motivo) {
+            if (!isBuffMessage) console.log(`[contador] REBASE protocolo=GTDAT imei=${imeiUnidad} sensor=${tag} motivo=${motivo} total_anterior=${totalPrev} lectura_nueva=${lectura} inicial_anterior=${inicial} diario_conservado=${diarioPrev} (máximo ${lim})`);
+            return { contador_inicial: lectura, contador_diario: diarioPrev, contador_diario_base: diarioPrev, reinicioAuto: false, rebase: true };
+          };
+
+          // Lectura menor que el total sin ser el rollover anterior (reinicio del equipo o cambio
+          // de referencia): se guarda el total nuevo y no se congela el contador.
+          if (totalPrev > 0 && lectura < totalPrev) return rebase('LECTURA_MENOR_AL_TOTAL');
+
           // Cálculo de siempre, sobre la parte posterior al último reinicio.
           const parcial = lectura - inicial;
           if (contadorDiarioFueraDeRango(parcial, tag)) {
-            if (logDebug) console.log(`[contador-debug] GTDAT imei=${imeiUnidad} sensor=${tag} rama=DESCARTADA parcial=${parcial} (lectura-inicial fuera de rango; no cumplió condición de reinicio auto)`);
-            return null;
+            return rebase(`DIARIO_FUERA_DE_RANGO(parcial=${parcial})`);
           }
           if (logDebug) console.log(`[contador-debug] GTDAT imei=${imeiUnidad} sensor=${tag} rama=NORMAL -> inicial=${inicial} diario=${base + parcial} (base ${base} + parcial ${parcial})`);
           return { contador_inicial: inicial, contador_diario: base + parcial, contador_diario_base: base, reinicioAuto: false };
         };
+
+        // Se guarda tras reinicio automático, re-base o si el diario no bajó (nunca con BUFF).
+        const gtdatSeGuarda = function (calc, diarioAnterior) {
+          if (!calc || isBuffMessage) return false;
+          return calc.reinicioAuto || calc.rebase === true || toInteger(calc.contador_diario) >= (toInteger(diarioAnterior) || 0);
+        };
+        // <<< CONTADOR_GTDAT_PURO
 
         /**
          * Guarda en recorridos la lectura de contador GTDAT (evento "Contador Infinity" del histórico),
@@ -2535,13 +2553,13 @@ function onClientConnected(socket) {
                 contador_inicial = calc.contador_inicial;
                 contador_diario = calc.contador_diario;
                 const contador_diario_base = calc.contador_diario_base;
-                const seGuardaP = (calc.reinicioAuto || contador_diario >= contador_diario_anterior) && !isBuffMessage;
+                const seGuardaP = gtdatSeGuarda(calc, contador_diario_anterior);
                 console.log(`[contador-log] GTDAT RESULTADO imei=${document.imei} sensor=${tag} -> total=${lecturaContador} inicial=${contador_inicial} diario=${contador_diario} base=${contador_diario_base} reinicioAuto=${calc.reinicioAuto} | guarda=${seGuardaP}${seGuardaP ? '' : (isBuffMessage ? ' (trama BUFF)' : ` (diario ${contador_diario} < diario_anterior ${contador_diario_anterior})`)}`);
 
                 if (calc.reinicioAuto && !isBuffMessage) console.log(`[contador-debug] GTDAT guardando tras reinicio auto imei=${document.imei} sensor=${tag} total=${lecturaContador} inicial=${contador_inicial} diario=${contador_diario} (antes ${contador_diario_anterior}) base=${contador_diario_base}`);
 
                 // Tras un reinicio automático del total se guarda siempre (el diario continúa).
-                if ((calc.reinicioAuto || contador_diario >= contador_diario_anterior) && !isBuffMessage) {
+                if (seGuardaP) {
                   if (data[deviceName] === 'P1') {
                     dbTrackingSystem.collection('unidads').updateOne({ _id: document._id }, {
                       $set: { contador_total: toInteger(data[count]), contador_diario: contador_diario, contador_inicial: contador_inicial, contador_diario_base: contador_diario_base, is_atm: (message.includes(ATM) ? 1 : 0), evento: data[status] }
@@ -2615,13 +2633,13 @@ function onClientConnected(socket) {
                   }
                   const contador_inicial = calc.contador_inicial;
                   const contador_diario = calc.contador_diario;
-                  const seGuarda = (calc.reinicioAuto || contador_diario >= document.contador_diario) && !isBuffMessage;
+                  const seGuarda = gtdatSeGuarda(calc, document.contador_diario);
                   console.log(`[contador-log] GTDAT RESULTADO imei=${document.imei} sensor=${tag} -> total=${lecturaContador} inicial=${contador_inicial} diario=${contador_diario} base=${calc.contador_diario_base} reinicioAuto=${calc.reinicioAuto} | guarda=${seGuarda}${seGuarda ? '' : (isBuffMessage ? ' (trama BUFF)' : ` (diario ${contador_diario} < diario_anterior ${document.contador_diario})`)}`);
 
                   if (calc.reinicioAuto && !isBuffMessage) console.log(`[contador-debug] GTDAT guardando tras reinicio auto imei=${document.imei} sensor=${tag} total=${lecturaContador} inicial=${contador_inicial} diario=${contador_diario} (antes ${document.contador_diario}) base=${calc.contador_diario_base}`);
 
                   // Tras un reinicio automático del total se guarda siempre (el diario continúa).
-                  if ((calc.reinicioAuto || contador_diario >= document.contador_diario) && !isBuffMessage) {
+                  if (seGuarda) {
                     dbTrackingSystem.collection('unidads').updateOne({ _id: document._id }, {
                       $set: { contador_total: toInteger(data[count]), contador_diario: contador_diario, contador_inicial: contador_inicial, contador_diario_base: calc.contador_diario_base, is_atm: (message.includes(ATM) ? 1 : 0), evento: data[status] }
                     }, { writeConcern: { w: 0 } });
@@ -3794,8 +3812,10 @@ function onClientConnected(socket) {
           return;
         }
 
+        // >>> CONTADOR_GTDTT_PURO (sin BD; test/contadores.test.js lo carga desde aquí)
         // Techo 7 dígitos y módulo de rollover en este mensaje (distinto a GTDAT 65535/999999).
         const MAX_COUNT = message.includes(GTDTTDGT)? 99999999: 9999999;
+        const PROTOCOLO_GTDTT = message.includes(GTDTTDGT) ? 'GTDTT DGT' : 'GTDTT RSC';
         const MAX_INCREMENTO = 100;
 
         const lecturaGtdttInvalida = function (v) {
@@ -3885,18 +3905,13 @@ function onClientConnected(socket) {
           // Cálculo de siempre (inicial 0 con base > 0 = reinicio automático con lectura 0).
           if (tieneInicial) {
             if (toInteger(contador_inicial) > 0 || (toInteger(contador_inicial) === 0 && base > 0)) {
-              if (countActual < toInteger(contador_inicial) && base > 0) {
-                // Tras un reinicio automático del total: no se pierde el diario acumulado.
+              if (countActual < toInteger(contador_inicial)) {
+                // Lectura menor que la línea base (reinicio del equipo o cambio de referencia):
+                // se re-basa a la lectura y no se pierde el diario acumulado.
+                if (!isBuffMessage) console.log(`[contador] REBASE protocolo=${PROTOCOLO_GTDTT} imei=${data[imei]} sensor=${sensorLabel} motivo=LECTURA_MENOR_AL_INICIAL total_anterior=${totalAnt} inicial_anterior=${contador_inicial} lectura_nueva=${countActual} diario_conservado=${diarioAnt} (máximo ${MAX_COUNT})`);
                 contador_inicial = countActual;
                 contador_diario = diarioAnt;
                 base = diarioAnt;
-                if (logDebug) console.log(`[contador-debug] GTDTT imei=${data[imei]} sensor=${sensorLabel} rama=LECTURA_MENOR_INICIAL_CON_BASE (conserva diario)`);
-              } else if (countActual < toInteger(contador_inicial)) {
-                // Rollover o reinicio del equipo: total GPS menor que baseline del día.
-                contador_inicial = countActual;
-                contador_diario = 0;
-                base = 0;
-                if (logDebug) console.log(`[contador-debug] GTDTT imei=${data[imei]} sensor=${sensorLabel} rama=LECTURA_MENOR_INICIAL_SIN_BASE (diario vuelve a 0; no cumplió condición de reinicio auto)`);
               } else {
                 contador_diario = base + countActual - toInteger(contador_inicial);
                 if (contador_diario < 0) contador_diario = countActual + MAX_COUNT;
@@ -3924,8 +3939,10 @@ function onClientConnected(socket) {
          * - Lectura igual al máximo sin que el total estuviera cerca: error del equipo, se ignora.
          * - Total cerca del máximo y la lectura baja a un valor mayor que el margen: no es una vuelta
          *   real; se re-basa a la lectura sin sumar y conservando el diario.
-         * - Lectura menor que el total sin llegar al máximo: se ignora (total y diario no cambian).
-         * - Reinicio manual / salto imposible / diario incoherente: se re-basa al valor nuevo de la trama.
+         * - Lectura menor que el total sin llegar al máximo (reinicio del equipo / cambio de
+         *   referencia), salto imposible o diario incoherente: se re-basa al valor nuevo de la trama
+         *   (total = inicial = lectura) conservando el diario acumulado como base.
+         * - Reinicio manual: se re-basa al valor nuevo de la trama con diario en 0.
          * - Normal: total = valor nuevo, inicial se mantiene, diario = valor nuevo - inicial.
          */
         const resolverSensorGtdtt = function (countActual, prevTotal, prevInicial, prevDiario, esReinicioManual, prevBase, sensorLabel) {
@@ -3979,83 +3996,100 @@ function onClientConnected(socket) {
             return { total: countActual, inicial: 0, diario: diario, base: nuevaBase };
           }
 
-          // 3) Lectura menor que el total sin haber llegado al máximo (p. ej. el equipo se reinició):
-          //    se ignora y se conserva todo lo anterior, como en GTDAT. Si el total estaba a
-          //    MARGEN_HASTA_MAXIMO_GTDTT o menos del máximo, sigue al respaldo de calcularContadoresSensorGtdtt.
+          // Re-base: total = lectura, la lectura es la nueva línea base y el diario acumulado se
+          // conserva como base; las lecturas siguientes siguen sumando desde aquí.
+          const rebase = function (motivo) {
+            if (!isBuffMessage) console.log(`[contador] REBASE protocolo=${PROTOCOLO_GTDTT} imei=${data[imei]} sensor=${sensorLabel} motivo=${motivo} total_anterior=${anteriorTotal} lectura_nueva=${countActual} inicial_anterior=${prevInicial} diario_conservado=${diarioPrevio} (máximo ${MAX_COUNT})`);
+            return { total: countActual, inicial: countActual, diario: diarioPrevio, base: diarioPrevio, rebase: true };
+          };
+
+          // 3) Lectura menor que el total sin haber llegado al máximo (p. ej. el equipo se reinició
+          //    o cambió de referencia): se guarda el total nuevo y se re-basa conservando el diario,
+          //    para no congelar el contador. Si el total estaba a MARGEN_HASTA_MAXIMO_GTDTT o menos
+          //    del máximo, sigue al respaldo de calcularContadoresSensorGtdtt (rollover).
           if (!esReinicioManual && anteriorTotal > 0 && countActual < anteriorTotal && MAX_COUNT - anteriorTotal > MARGEN_HASTA_MAXIMO_GTDTT) {
-            if (!isBuffMessage) console.log(`[contador-debug] GTDTT imei=${data[imei]} sensor=${sensorLabel} lectura=${countActual} < total ${anteriorTotal} sin llegar al máximo ${MAX_COUNT} -> ignorada, se conserva total=${anteriorTotal} diario=${diarioPrevio}`);
-            return { total: anteriorTotal, inicial: prevInicial, diario: diarioPrevio, base: basePrevia };
+            return rebase('LECTURA_MENOR_AL_TOTAL');
           }
 
-          // Reinicio manual o salto imposible: re-basar al valor que trae la trama.
-          if (esReinicioManual || saltoImposible(anteriorTotal, countActual, esReinicioManual)) {
-            if (logDebug) console.log(`[contador-debug] GTDTT imei=${data[imei]} sensor=${sensorLabel} lectura=${countActual} totalAnt=${anteriorTotal} re-basa por ${esReinicioManual ? 'REINICIO_MANUAL' : 'SALTO_IMPOSIBLE'} (diario -> 0)`);
+          // Reinicio manual desde el panel: re-basar al valor que trae la trama (diario en 0).
+          if (esReinicioManual) {
+            if (logDebug) console.log(`[contador-debug] GTDTT imei=${data[imei]} sensor=${sensorLabel} lectura=${countActual} totalAnt=${anteriorTotal} re-basa por REINICIO_MANUAL (diario -> 0)`);
             return { total: countActual, inicial: countActual, diario: 0, base: 0 };
+          }
+
+          // Salto imposible: re-basar a la lectura conservando el diario.
+          if (saltoImposible(anteriorTotal, countActual, esReinicioManual)) {
+            return rebase(`SALTO_IMPOSIBLE(+${countActual - anteriorTotal})`);
           }
 
           const calc = calcularContadoresSensorGtdtt(countActual, prevInicial, false, prevTotal, prevDiario, prevBase, sensorLabel);
           // Rango sobre la parte posterior al último reinicio automático (sin base es lo de siempre).
           if (diarioGtdttFueraDeRango(calc.contador_diario - calc.contador_diario_base)) {
-            if (logDebug) console.log(`[contador-debug] GTDTT imei=${data[imei]} sensor=${sensorLabel} diario-base=${calc.contador_diario - calc.contador_diario_base} FUERA_DE_RANGO -> re-basa (diario -> 0)`);
-            // Diario incoherente respecto al baseline previo: re-basar.
-            return { total: countActual, inicial: countActual, diario: 0, base: 0 };
+            // Diario incoherente respecto al baseline previo: re-basar conservando el diario.
+            return rebase(`DIARIO_FUERA_DE_RANGO(diario-base=${calc.contador_diario - calc.contador_diario_base})`);
           }
           if (logDebug) console.log(`[contador-debug] GTDTT guardando imei=${data[imei]} sensor=${sensorLabel} total=${countActual} inicial=${calc.contador_inicial} diario=${calc.contador_diario} (antes ${toInteger(prevDiario)}) base=${calc.contador_diario_base}`);
           return { total: countActual, inicial: calc.contador_inicial, diario: calc.contador_diario, base: calc.contador_diario_base };
         };
 
+        /**
+         * Lee los totales de los sensores del campo contador. DGT: campo 9, S1 8 dígitos y S2 5;
+         * RSC: campo 8, sensores de 7 dígitos. Devuelve null si la trama está malformada (se descarta).
+         */
+        const parsearLecturasGtdtt = function () {
+          if (message.includes(GTDTTDGT)) {
+            const count_parse = String(data[9] || '')
+              .replace(/\n/g, "")
+              .replace(/\r/g, "")
+              .replace(/ /g, "")
+              .trim();
+            const m = /^(\d{8})(\d{3})(\d{5})(?:\d{8})?$/.exec(count_parse);
+            if (!m) {
+              console.log(`[contador-log] GTDTT imei=${data[imei]} DGT campo contador con formato inválido "${count_parse}" -> trama descartada`);
+              return null;
+            }
+            return { s1: toInteger(m[1]), s2: toInteger(m[3]), s3: 0 };
+          }
+          let count_parse = String(data[count] || '')
+            .replace("RSC", "")
+            .replace(/\n/g, "")
+            .replace(/\r/g, "")
+            .replace(/ /g, "")
+            .trim();
+          if (count_parse.length < 14) {
+            console.log(`[contador-log] GTDTT imei=${data[imei]} campo contador "${count_parse}" con menos de 14 dígitos -> trama descartada`);
+            return null;
+          }
+          const s1 = count_parse.slice(0, 7);
+          const s2 = count_parse.slice(7, 14);
+          let s3 = "0";
+          if (count_parse.length >= 21) {
+            s3 = count_parse.slice(14, 21);
+          }
+          if (!s1 || !s2 || !s3 || s1.length < 7 || s2.length < 7) {
+            console.log(`[contador-log] GTDTT imei=${data[imei]} campo contador "${count_parse}" sensores incompletos (s1=${s1} s2=${s2} s3=${s3}) -> trama descartada`);
+            return null;
+          }
+          if (!/^\d+$/.test(s1) || !/^\d+$/.test(s2) || !/^\d+$/.test(s3)) {
+            console.log(`[contador-log] GTDTT imei=${data[imei]} campo contador "${count_parse}" no numérico (s1=${s1} s2=${s2} s3=${s3}) -> trama descartada`);
+            return null;
+          }
+          return { s1: toInteger(s1), s2: toInteger(s2), s3: toInteger(s3) };
+        };
+        // <<< CONTADOR_GTDTT_PURO
+
         dbTrackingSystem.collection('unidads').findOne({ imei: data[imei], estado: 'A' }, function (err, document) {
           if (err && debug) console.log(err);
           else if (document) {
-            let count_sensor_1 = 0;
-            let count_sensor_2 = 0;
-            let count_sensor_3 = 0;
-
             if (message.includes(GTDTTDGT)) {
               count = 9;
               sentTime = 10;
-              const count_parse = String(data[count] || '')
-                .replace(/\n/g, "")
-                .replace(/\r/g, "")
-                .replace(/ /g, "")
-                .trim();
-              const m = /^(\d{8})(\d{3})(\d{5})(?:\d{8})?$/.exec(count_parse);
-              if (m) {
-                count_sensor_1 = toInteger(m[1]);
-                count_sensor_2 = toInteger(m[3]);
-              } else {
-                console.log(`[contador-log] GTDTT imei=${data[imei]} DGT campo contador con formato inválido "${count_parse}" -> trama descartada`);
-                return;
-              }
-            } else {
-              let count_parse = String(data[count] || '')
-                .replace("RSC", "")
-                .replace(/\n/g, "")
-                .replace(/\r/g, "")
-                .replace(/ /g, "")
-                .trim();
-              if (count_parse.length < 14) {
-                console.log(`[contador-log] GTDTT imei=${data[imei]} campo contador "${count_parse}" con menos de 14 dígitos -> trama descartada`);
-                return;
-              }
-              const s1 = count_parse.slice(0, 7);
-              const s2 = count_parse.slice(7, 14);
-              let s3 = "0";
-              if (count_parse.length >= 21) {
-                s3 = count_parse.slice(14, 21);
-              }
-              if (!s1 || !s2 || !s3 || s1.length < 7 || s2.length < 7) {
-                console.log(`[contador-log] GTDTT imei=${data[imei]} campo contador "${count_parse}" sensores incompletos (s1=${s1} s2=${s2} s3=${s3}) -> trama descartada`);
-                return;
-              }
-              if (!/^\d+$/.test(s1) || !/^\d+$/.test(s2) || !/^\d+$/.test(s3)) {
-                console.log(`[contador-log] GTDTT imei=${data[imei]} campo contador "${count_parse}" no numérico (s1=${s1} s2=${s2} s3=${s3}) -> trama descartada`);
-                return;
-              }
-              count_sensor_1 = toInteger(s1);
-              count_sensor_2 = toInteger(s2);
-              count_sensor_3 = toInteger(s3);
             }
+            const lecturas = parsearLecturasGtdtt();
+            if (!lecturas) return;
+            const count_sensor_1 = lecturas.s1;
+            const count_sensor_2 = lecturas.s2;
+            const count_sensor_3 = lecturas.s3;
 
             console.log(`[contador-log] GTDTT LECTURAS imei=${data[imei]} S1=${count_sensor_1} S2=${count_sensor_2} S3=${count_sensor_3} | max=${MAX_COUNT} buff=${isBuffMessage}`);
             console.log(`[contador-log] GTDTT BD previo imei=${data[imei]}`
