@@ -68,6 +68,12 @@
 
                                 </div>
                             </td>
+                            @php
+                                // Contexto Ida / Regreso (hora de ingreso al punto de retorno), una vez por despacho
+                                $ctxSentidoMarca = ($tip_calculo == 'algoritmo')
+                                    ? \App\Helper\FunctionsHelper::contextoSentidoPuntosRecorrido($despacho)
+                                    : null;
+                            @endphp
                             @foreach ($despacho->puntos_control as $punto_control)
                                 @if($tip_calculo=='algoritmo')
                                     @php
@@ -76,7 +82,8 @@
                                             $despacho->unidad_id,
                                             $despacho->fecha->addHours(5),
                                             $despacho->fecha_culminacion['date'],
-                                            $loop->index
+                                            $loop->index,
+                                            $ctxSentidoMarca
                                         );
                                     @endphp
                                 @endif
@@ -138,7 +145,8 @@
                                             $despacho->unidad_id,
                                             $despacho->fecha->addHours(5),
                                             $despacho->fecha_culminacion['date'],
-                                            $loop->index
+                                            $loop->index,
+                                            $ctxSentidoMarca
                                         );
                                     $valor = 0;
                                     if(isset($marcaptorecorrido1) && $marcaptorecorrido1->estado === 'n'){

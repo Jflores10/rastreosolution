@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Conductor;
 use App\Despacho;
+use App\Helper\FunctionsHelper;
 use App\PuntoControl;
 use App\Recorrido;
 use App\Ruta;
@@ -158,6 +159,17 @@ class DespachoEnLineaService
         $desde = new UTCDateTime(($desde->getTimestamp() * 1000));
         $hasta = new UTCDateTime(($hasta->getTimestamp() * 1000));
 
+        // Check Ida / Regreso de cada punto, tomado de la ruta (el despacho pudo crearse antes
+        // de marcarlo; solo en memoria, no se guarda) y hora real de ingreso al punto de retorno
+        if ($despacho->ruta) {
+            FunctionsHelper::update_pto_control_despacho($despacho->ruta, $despacho);
+        }
+        $sentidosMarca = FunctionsHelper::sentidosMarcaPuntos($despacho->puntos_control);
+        $retornoGPSSentido = FunctionsHelper::tieneSentidoMarca($despacho->puntos_control)
+            ? FunctionsHelper::horaRetornoGTGEO($despacho->puntos_control, $despacho->unidad_id, $desde, $hasta)
+            : null;
+        $desdeSentido = $desde;
+
         $total_puntoscontrol = count($despacho->puntos_control);
         $_total_pc = 1;
 
@@ -169,6 +181,7 @@ class DespachoEnLineaService
         foreach (array_values((array) $despacho->puntos_control) as $posicion => $punto_control) {
             $puntoControlEsperado = null;
             $intervalo = null;
+            $sentidoMarca = isset($sentidosMarca[$posicion]) ? $sentidosMarca[$posicion] : '';
 
             $limite = $punto_control['tiempo_esperado']->toDateTime();
             date_add($limite, date_interval_create_from_date_string((10 * 60 - $tiempoRango1) . ' minutes'));
@@ -189,6 +202,26 @@ class DespachoEnLineaService
                     $consulta = $punto_control['tiempo_esperado']->toDateTime();
                     date_add($consulta, date_interval_create_from_date_string('10 hours'));
                 }
+
+                if ($sentidoMarca !== '') {
+                    // Check Ida / Regreso: se busca solo en el tramo indicado
+                    $puntoControlEsperado = FunctionsHelper::buscarGTGEOPorSentido(
+                        $despacho->unidad_id,
+                        (int) $puntoControlObj->pdi,
+                        'E',
+                        $sentidoMarca,
+                        $desdeSentido,
+                        new UTCDateTime($tiempoEsperado->getTimestamp() * 1000),
+                        $hasta,
+                        $retornoGPSSentido
+                    );
+                    if (isset($puntoControlEsperado)) {
+                        $distanciaSentido = abs($puntoControlEsperado->fecha_gps->toDateTime()->getTimestamp() - $tiempoEsperado->getTimestamp()) / 60;
+                        if ($distanciaSentido > $tiempoRango1) {
+                            $puntoControlEsperado = null;
+                        }
+                    }
+                } else { // proceso normal (sin check Ida / Regreso)
 
                 if ($primerpunto) {
                     $puntoControlEsperado_inicio = Recorrido::orderBy('fecha_gps', 'desc')->where('tipo',
@@ -434,6 +467,8 @@ class DespachoEnLineaService
                     }
                 }
 
+                } // fin proceso normal (sin check Ida / Regreso)
+
                 $primerpunto = false;
             }
 
@@ -446,8 +481,11 @@ class DespachoEnLineaService
                 $minutos = (int) ($segundos / 60);
 
                 date_sub($fechaGPS, date_interval_create_from_date_string('10 hours'));
-                $desde = new UTCDateTime(($fechaGPS_->getTimestamp() * 1000));
-                $consulta = $fechaGPS_;
+                // Los puntos con check Ida / Regreso no avanzan el inicio de búsqueda
+                if ($sentidoMarca === '') {
+                    $desde = new UTCDateTime(($fechaGPS_->getTimestamp() * 1000));
+                    $consulta = $fechaGPS_;
+                }
 
                 $marcas[$posicion] = ['marca' => $fechaGPS->format('H:i:s'), 'min' => $minutos];
                 $index++;

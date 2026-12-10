@@ -297,6 +297,19 @@ Crear ruta
                             </div>
                         </div>
                         <div class="form-group">
+                            <label>Tomar marca en</label>
+                            <div class="checkbox" style="margin-top:0;">
+                                <label style="margin-right:15px;">
+                                    <input type="checkbox" name="sentido_marca_ida" id="sentido_marca_ida" onchange="toggleSentidoMarca(this);" />
+                                    Ida
+                                </label>
+                                <label>
+                                    <input type="checkbox" name="sentido_marca_regreso" id="sentido_marca_regreso" onchange="toggleSentidoMarca(this);" />
+                                    Regreso
+                                </label>
+                            </div>
+                        </div>
+                        <div class="form-group">
                             <div class="checkbox">
                                 <label>
                                     <input type="checkbox" name="aplicar_descuento" id="aplicar_descuento" onchange="toggleDescuentoPunto();" />
@@ -559,6 +572,7 @@ Crear ruta
                                 retorno:'{{$punto_control["retorno"]}}',
                                 aplicar_descuento:'{{ isset($punto_control["aplicar_descuento"]) ? $punto_control["aplicar_descuento"] : 0 }}',
                                 descuento:'{{ isset($punto_control["descuento"]) ? $punto_control["descuento"] : 0 }}',
+                                sentido_marca:'{{ isset($punto_control["sentido_marca"]) ? $punto_control["sentido_marca"] : "" }}',
                                 poligono:`{!! isset($punto["poligono"]) ? json_encode($punto["poligono"]) : '' !!}`
                             });
                     @endforeach
@@ -873,7 +887,27 @@ Crear ruta
             }
         }
 
-        function setDataPuntoControl(adelanto,atraso,puntoControlId,id,tiempo_llegada, calculo="E", redondeo="min",retorno="0", aplicar_descuento="0", descuento="0"){
+        // Ida / Regreso son excluyentes: se puede marcar uno o ninguno
+        function toggleSentidoMarca(chk){
+            if (chk.checked) {
+                var otro = (chk.id === 'sentido_marca_ida') ? '#sentido_marca_regreso' : '#sentido_marca_ida';
+                $(otro).prop('checked', false);
+            }
+        }
+
+        function getSentidoMarcaSeleccionado(){
+            if ($('#sentido_marca_ida').is(':checked')) return 'i';
+            if ($('#sentido_marca_regreso').is(':checked')) return 'r';
+            return '';
+        }
+
+        function etiquetaSentidoMarca(sentido_marca){
+            if (sentido_marca === 'i') return ' [IDA]';
+            if (sentido_marca === 'r') return ' [REGRESO]';
+            return '';
+        }
+
+        function setDataPuntoControl(adelanto,atraso,puntoControlId,id,tiempo_llegada, calculo="E", redondeo="min",retorno="0", aplicar_descuento="0", descuento="0", sentido_marca=""){
             document.getElementById('adelanto-modificacion').value=adelanto;
             document.getElementById('atraso-modificacion').value=atraso;
             document.getElementById('tiempo-llegada-modificacion').value=tiempo_llegada;
@@ -884,6 +918,8 @@ Crear ruta
             $('#aplicar_descuento').prop('checked', aplicar_descuento === '1');
             $('#descuento-modificacion').val(descuento);
             toggleDescuentoPunto();
+            $('#sentido_marca_ida').prop('checked', sentido_marca === 'i');
+            $('#sentido_marca_regreso').prop('checked', sentido_marca === 'r');
 
 
             actualPuntoControliD=id;
@@ -900,6 +936,7 @@ Crear ruta
             var retorno = $('#retorno').is(':checked') ? 1 : 0;
             var aplicar_descuento = $('#aplicar_descuento').is(':checked') ? 1 : 0;
             var descuento = $('#descuento-modificacion').val();
+            var sentido_marca = getSentidoMarcaSeleccionado();
 
 
             if(adelanto==''||adelanto==null)adelanto='0';
@@ -918,14 +955,16 @@ Crear ruta
                     redondeo:redondeo,
                     retorno:retorno,
                     aplicar_descuento:aplicar_descuento,
-                    descuento:descuento
+                    descuento:descuento,
+                    sentido_marca:sentido_marca
                 });
                 $('#'+actualPuntoControlLiId).find('input[id="puntos_control"]').val(value);
                 let texto = $('#'+actualPuntoControlLiId).find('span').text();
                 let values = texto.split('|');
-                $('#'+actualPuntoControlLiId).find('span').text('AT: ' + atraso + '|AD: + ' + adelanto + '|T: ' + tiempo_llegada + '|' + values[3]);
+                let descripcionPunto = (values[3] || '').replace(/ \[(IDA|REGRESO)\]$/, '');
+                $('#'+actualPuntoControlLiId).find('span').text('AT: ' + atraso + '|AD: + ' + adelanto + '|T: ' + tiempo_llegada + '|' + descripcionPunto + etiquetaSentidoMarca(sentido_marca));
                 $('#'+actualPuntoControlLiId).find('button[id="set_data_punto"]').attr('onclick',
-                "setDataPuntoControl('"+adelanto+"','"+atraso+"','"+actualPuntoControlLiId+"','"+actualPuntoControliD+"','"+tiempo_llegada+"','"+calculo+"','"+redondeo+"','"+retorno+"','"+aplicar_descuento+"','"+descuento+"');");
+                "setDataPuntoControl('"+adelanto+"','"+atraso+"','"+actualPuntoControlLiId+"','"+actualPuntoControliD+"','"+tiempo_llegada+"','"+calculo+"','"+redondeo+"','"+retorno+"','"+aplicar_descuento+"','"+descuento+"','"+sentido_marca+"');");
             } else {
                 alert("Error: Todos los datos ingresados deben ser mayores o iguales a cero.");
             }
@@ -1233,7 +1272,8 @@ Crear ruta
                 redondeo:'min',
                 retorno:0,
                 aplicar_descuento:0,
-                descuento:0
+                descuento:0,
+                sentido_marca:''
                 });
 
                 if (id_punto_aux.length != 0) {
@@ -1262,7 +1302,7 @@ Crear ruta
 
                     '<button onclick="removePuntoControl(\'' + puntoControlId + '\', \'' + indice_puntos + '\');" type="button" class="btn btn-danger btn-sm"><i class="fa fa-power-off"></i></button>' +
                     '<button id="set_data_punto" data-toggle="modal" data-target="#modificar_punto" ' +
-                    'onclick="setDataPuntoControl(\'' + adelanto + '\', \'' + atraso + '\', \'' + puntoControlId + '\', \'' + id + '\', \'' + tiempo_llegada + '\', \'E\', \'min\', \'0\', \'0\', \'0\');" ' +
+                    'onclick="setDataPuntoControl(\'' + adelanto + '\', \'' + atraso + '\', \'' + puntoControlId + '\', \'' + id + '\', \'' + tiempo_llegada + '\', \'E\', \'min\', \'0\', \'0\', \'0\', \'\');" ' +
                     'type="button" class="btn btn-default btn-sm"><i class="fa fa-edit"></i></button>' +
                 '</div>' +
                 '</li>';
@@ -1290,6 +1330,7 @@ Crear ruta
             // Asegurar defaults si no vienen
             var tipoMar = (typeof param_punto.tipo_mar === 'undefined' || param_punto.tipo_mar === null) ? 1 : param_punto.tipo_mar;
             var polig = param_punto.poligono ? param_punto.poligono : '';
+            var sentidoMarca = (param_punto.sentido_marca === 'i' || param_punto.sentido_marca === 'r') ? param_punto.sentido_marca : '';
 
             var html = '<li class="ui-state-default" id="' + puntoControlId + '">' +
             '<div class="punto-control">' +
@@ -1304,9 +1345,10 @@ Crear ruta
                 retorno:param_punto.retorno,
                 aplicar_descuento:(typeof param_punto.aplicar_descuento !== 'undefined' ? param_punto.aplicar_descuento : 0),
                 descuento:(typeof param_punto.descuento !== 'undefined' ? param_punto.descuento : 0),
+                sentido_marca:sentidoMarca,
 
                 }) + '\' />' +
-                '<span>AT: ' + param_punto.atraso + '|AD: ' + param_punto.adelanto + '|T: ' + param_punto.tiempo_llegada + '|' + param_punto.descripcion + '</span><br/>' +
+                '<span>AT: ' + param_punto.atraso + '|AD: ' + param_punto.adelanto + '|T: ' + param_punto.tiempo_llegada + '|' + param_punto.descripcion + etiquetaSentidoMarca(sentidoMarca) + '</span><br/>' +
 
                 // ✅ Botón corregido sin backticks ni comillas anidadas
                 '<button ' +
@@ -1327,7 +1369,7 @@ Crear ruta
 
                 '<button onclick="removePuntoControl(\'' + puntoControlId + '\', \'' + indice_puntos + '\');" type="button" class="btn btn-danger btn-sm"><i class="fa fa-power-off"></i></button>' +
                 '<button id="set_data_punto" data-toggle="modal" data-target="#modificar_punto" ' +
-                'onclick="setDataPuntoControl(\'' + param_punto.adelanto + '\', \'' + param_punto.atraso + '\', \'' + puntoControlId + '\', \'' + param_punto.id + '\', \'' + param_punto.tiempo_llegada + '\', \'' + param_punto.calculo + '\', \'' + param_punto.redondeo + '\', \'' + param_punto.retorno + '\', \'' + (typeof param_punto.aplicar_descuento !== 'undefined' ? param_punto.aplicar_descuento : 0) + '\', \'' + (typeof param_punto.descuento !== 'undefined' ? param_punto.descuento : 0) + '\');" ' +
+                'onclick="setDataPuntoControl(\'' + param_punto.adelanto + '\', \'' + param_punto.atraso + '\', \'' + puntoControlId + '\', \'' + param_punto.id + '\', \'' + param_punto.tiempo_llegada + '\', \'' + param_punto.calculo + '\', \'' + param_punto.redondeo + '\', \'' + param_punto.retorno + '\', \'' + (typeof param_punto.aplicar_descuento !== 'undefined' ? param_punto.aplicar_descuento : 0) + '\', \'' + (typeof param_punto.descuento !== 'undefined' ? param_punto.descuento : 0) + '\', \'' + sentidoMarca + '\');" ' +
                 'type="button" class="btn btn-default btn-sm"><i class="fa fa-edit"></i></button>' +
             '</div>' +
             '</li>';

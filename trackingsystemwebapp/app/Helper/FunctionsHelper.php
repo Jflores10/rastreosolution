@@ -2,13 +2,25 @@
 
 namespace App\Helper;
 
+use App\PuntoControl;
 use App\PuntosRecorrido;
+use App\Recorrido;
 use Carbon\Carbon;
+use MongoDB\BSON\ObjectID;
 use MongoDB\BSON\UTCDateTime;
 class FunctionsHelper
 {
-    public static function diferenciaPuntoRecorrido($pto_control, $unidad_id, $fecha_inicio, $fecha_fin, $index)
+    /**
+     * @param array|null $ctxSentido Contexto Ida/Regreso del despacho (ver contextoSentidoPuntosRecorrido):
+     *                               ['retorno' => Carbon|null, 'inicio' => Carbon, 'fin' => Carbon].
+     *                               Solo se usa en puntos con el check Ida o Regreso marcado.
+     */
+    public static function diferenciaPuntoRecorrido($pto_control, $unidad_id, $fecha_inicio, $fecha_fin, $index, $ctxSentido = null)
     {
+        $sentidoMarca = self::sentidoMarcaPunto($pto_control, $index);
+        if ($sentidoMarca !== '' && is_array($ctxSentido)) {
+            return self::diferenciaPuntoRecorridoPorSentido($pto_control, $unidad_id, $sentidoMarca, $ctxSentido);
+        }
 
         $fecha_inicio_str = Carbon::parse($fecha_inicio, 'America/Guayaquil')->format('Y-m-d\TH:i:s.vP');
         $fecha_fin_str    = Carbon::parse($fecha_fin, 'America/Guayaquil')->format('Y-m-d\TH:i:s.vP');
@@ -88,6 +100,14 @@ class FunctionsHelper
         $punto = $best['p'];
         $fechaRecorrido = $best['fecha']; // Carbon
         $diffSeconds = $best['diff'];
+        return self::resultadoDiferenciaPunto($tiempoEsperado, $fechaRecorrido);
+    }
+
+    /**
+     * Objeto de resultado de diferenciaPuntoRecorrido (marca, tiempo con signo, minutos, estado).
+     */
+    private static function resultadoDiferenciaPunto(Carbon $tiempoEsperado, Carbon $fechaRecorrido)
+    {
         // Calcular diferencia en segundos
         $diferenciaSegundos =$tiempoEsperado->diffInSeconds($fechaRecorrido, false); // false = puede ser negativo
         // Determinar símbolo
@@ -101,8 +121,274 @@ class FunctionsHelper
             'tiempo'  => (($simbolo=='p')?'+':'-') ."". $tiempo,
             'minutos'   => $diferenciaMinutos,
             'estado' => $simbolo
-            
+
         ];
+    }
+
+    // =====================================================================
+    // Ida / Regreso por punto de control (campo "sentido_marca" de la ruta)
+    //   'i' = la marca se toma en la IDA (antes del ingreso al punto de retorno)
+    //   'r' = la marca se toma en el REGRESO (después del ingreso al punto de retorno)
+    //   ''  = sin check: el punto se procesa como siempre
+    // =====================================================================
+
+    /**
+     * Sentido en que se toma la marca del punto. No aplica al primer punto (salida)
+     * ni al propio punto de retorno: en esos casos devuelve '' (proceso normal).
+     */
+    public static function sentidoMarcaPunto($punto, $posicion)
+    {
+        if ((int) $posicion === 0) {
+            return '';
+        }
+        if (isset($punto['retorno']) && $punto['retorno'] == '1') {
+            return '';
+        }
+        $sentido = isset($punto['sentido_marca']) ? (string) $punto['sentido_marca'] : '';
+        return ($sentido === 'i' || $sentido === 'r') ? $sentido : '';
+    }
+
+    /**
+     * Sentido de cada punto del despacho, indexado por posición.
+     */
+    public static function sentidosMarcaPuntos($puntos_control)
+    {
+        $sentidos = [];
+        foreach (array_values((array) $puntos_control) as $posicion => $punto) {
+            $sentidos[$posicion] = self::sentidoMarcaPunto($punto, $posicion);
+        }
+        return $sentidos;
+    }
+
+    /**
+     * true si algún punto tiene marcado el check Ida o Regreso.
+     */
+    public static function tieneSentidoMarca($puntos_control)
+    {
+        foreach (self::sentidosMarcaPuntos($puntos_control) as $sentido) {
+            if ($sentido !== '') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Punto marcado como "Punto de Retorno" en el despacho, o null.
+     */
+    private static function puntoRetorno($puntos_control)
+    {
+        foreach (array_values((array) $puntos_control) as $punto) {
+            if (!empty($punto['retorno']) && $punto['retorno'] == '1') {
+                return $punto;
+            }
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------------
+    // Recorridos GPS (GTGEO) – despachos (end / end_v2) y despachos en línea.
+    // Las fechas van en la escala de fecha_gps (tiempo_esperado + 10 h).
+    // ---------------------------------------------------------------------
+
+    private static function queryGTGEO($unidadID, $pdi, $calculo)
+    {
+        $query = Recorrido::where('tipo', 'GTGEO')
+            ->where('unidad_id', new ObjectID((string) $unidadID))
+            ->where('pdi', (int) $pdi);
+
+        if ($calculo === 'E') {
+            $query->where('entrada', 1);
+        } else {
+            $query->where('entrada', '!=', 1);
+        }
+        return $query;
+    }
+
+    /**
+     * Registro más cercano al tiempo esperado (antes o después) dentro de la consulta dada.
+     */
+    private static function gtgeoMasCercano($query, UTCDateTime $tiempoEsperadoUTC)
+    {
+        $antes = (clone $query)
+            ->where('fecha_gps', '<=', $tiempoEsperadoUTC)
+            ->orderBy('fecha_gps', 'desc')
+            ->first();
+
+        $despues = (clone $query)
+            ->where('fecha_gps', '>', $tiempoEsperadoUTC)
+            ->orderBy('fecha_gps', 'asc')
+            ->first();
+
+        if ($antes && $despues) {
+            $tEsperado = $tiempoEsperadoUTC->toDateTime()->getTimestamp();
+            $dAntes = abs($tEsperado - $antes->fecha_gps->toDateTime()->getTimestamp());
+            $dDesp  = abs($despues->fecha_gps->toDateTime()->getTimestamp() - $tEsperado);
+            return ($dAntes <= $dDesp) ? $antes : $despues;
+        }
+        return $antes ?: $despues;
+    }
+
+    /**
+     * Hora GPS real (fecha_gps) del ingreso de la unidad al punto de retorno dentro de
+     * [$fini, $ffin]: el registro más cercano a la hora esperada del punto de retorno.
+     * null si la ruta no tiene punto de retorno o la unidad no ingresó a él.
+     */
+    public static function horaRetornoGTGEO($puntos_control, $unidadID, UTCDateTime $fini, UTCDateTime $ffin)
+    {
+        $pRet = self::puntoRetorno($puntos_control);
+        if (!$pRet) {
+            return null;
+        }
+        $puntoControlRet = PuntoControl::find($pRet['id']);
+        if (!$puntoControlRet) {
+            return null;
+        }
+
+        $tEsperado = $pRet['tiempo_esperado']->toDateTime();
+        $tEsperado->modify('+10 hours');
+
+        $query = self::queryGTGEO($unidadID, $puntoControlRet->pdi, isset($pRet['calculo']) ? $pRet['calculo'] : 'E')
+            ->where('fecha_gps', '>=', $fini)
+            ->where('fecha_gps', '<=', $ffin);
+
+        $gps = self::gtgeoMasCercano($query, new UTCDateTime($tEsperado->getTimestamp() * 1000));
+        if (!$gps) {
+            return null;
+        }
+        return new UTCDateTime($gps->fecha_gps->toDateTime()->getTimestamp() * 1000);
+    }
+
+    /**
+     * Busca el registro GTGEO de un punto con check Ida ('i') o Regreso ('r').
+     *
+     * - Con hora de retorno: Ida solo acepta registros ANTES del ingreso al punto de retorno,
+     *   Regreso solo DESPUÉS; dentro de ese tramo se toma el más cercano a la hora esperada.
+     * - Sin hora de retorno: Ida toma el primer ingreso del despacho y Regreso el último,
+     *   siempre que sea distinto del primero (si solo hay un ingreso no se puede saber si fue
+     *   de regreso, y no se toma el de la ida).
+     */
+    public static function buscarGTGEOPorSentido($unidadID, $pdi, $calculo, $sentido, UTCDateTime $fini, UTCDateTime $tiempoEsperadoUTC, UTCDateTime $ffin, $retornoGPS = null)
+    {
+        $query = self::queryGTGEO($unidadID, $pdi, $calculo);
+
+        if ($retornoGPS) {
+            if ($sentido === 'i') {
+                $query->where('fecha_gps', '>=', $fini)->where('fecha_gps', '<', $retornoGPS);
+            } else {
+                $query->where('fecha_gps', '>', $retornoGPS)->where('fecha_gps', '<=', $ffin);
+            }
+            return self::gtgeoMasCercano($query, $tiempoEsperadoUTC);
+        }
+
+        $query->where('fecha_gps', '>=', $fini)->where('fecha_gps', '<=', $ffin);
+        $primero = (clone $query)->orderBy('fecha_gps', 'asc')->first();
+        if ($sentido === 'i') {
+            return $primero;
+        }
+        $ultimo = (clone $query)->orderBy('fecha_gps', 'desc')->first();
+        if (!$primero || !$ultimo || (string) $primero->_id === (string) $ultimo->_id) {
+            return null;
+        }
+        return $ultimo;
+    }
+
+    // ---------------------------------------------------------------------
+    // Puntos recorrido (colección puntos_recorrido) – reporte en modo "algoritmo".
+    // Fechas reales (tiempo_esperado + 5 h).
+    // ---------------------------------------------------------------------
+
+    private static function puntosRecorridoMasCercano($query, Carbon $tiempoEsperado)
+    {
+        $antes = (clone $query)->where('fecha', '<=', $tiempoEsperado)->orderBy('fecha', 'desc')->first();
+        $despues = (clone $query)->where('fecha', '>', $tiempoEsperado)->orderBy('fecha', 'asc')->first();
+
+        if ($antes && $despues) {
+            $dAntes = abs(Carbon::instance($antes->fecha)->getTimestamp() - $tiempoEsperado->getTimestamp());
+            $dDesp  = abs(Carbon::instance($despues->fecha)->getTimestamp() - $tiempoEsperado->getTimestamp());
+            return ($dAntes <= $dDesp) ? $antes : $despues;
+        }
+        return $antes ?: $despues;
+    }
+
+    /**
+     * Contexto Ida/Regreso de un despacho para diferenciaPuntoRecorrido. Se calcula una sola
+     * vez por despacho. null si ningún punto tiene marcado Ida o Regreso.
+     */
+    public static function contextoSentidoPuntosRecorrido($despacho)
+    {
+        $puntos_control = $despacho->puntos_control;
+        if (!self::tieneSentidoMarca($puntos_control)) {
+            return null;
+        }
+
+        // Inicio real del despacho = fecha guardada + 5 h (se lee el valor crudo para no
+        // depender de los addHours() que la vista aplica sobre $despacho->fecha)
+        $fechaCruda = $despacho->getAttributes()['fecha'];
+        $inicio = ($fechaCruda instanceof UTCDateTime)
+            ? Carbon::instance($fechaCruda->toDateTime())->addHours(5)
+            : Carbon::parse((string) $fechaCruda)->addHours(5);
+
+        if (isset($despacho->fecha_culminacion['date'])) {
+            $fin = Carbon::parse($despacho->fecha_culminacion['date'], 'America/Guayaquil');
+        } else {
+            $fin = Carbon::now();
+        }
+
+        $retorno = null;
+        $pRet = self::puntoRetorno($puntos_control);
+        if ($pRet) {
+            $tEsperado = Carbon::instance($pRet['tiempo_esperado']->toDateTime())->addHours(5);
+            $query = PuntosRecorrido::where('unidad_id', $despacho->unidad_id)
+                ->where('pto_control_id', $pRet['id'])
+                ->where('tipo', 'E')
+                ->where('fecha', '>=', $inicio)
+                ->where('fecha', '<=', $fin);
+            $registro = self::puntosRecorridoMasCercano($query, $tEsperado);
+            if ($registro) {
+                $retorno = Carbon::instance($registro->fecha);
+            }
+        }
+
+        return ['retorno' => $retorno, 'inicio' => $inicio, 'fin' => $fin];
+    }
+
+    /**
+     * diferenciaPuntoRecorrido para un punto con check Ida o Regreso (mismas reglas que
+     * buscarGTGEOPorSentido).
+     */
+    private static function diferenciaPuntoRecorridoPorSentido($pto_control, $unidad_id, $sentido, $ctx)
+    {
+        $tiempoEsperado = Carbon::instance($pto_control['tiempo_esperado']->toDateTime())
+            ->addHours(5)
+            ->setTimezone('America/Guayaquil');
+
+        $query = PuntosRecorrido::where('unidad_id', $unidad_id)
+            ->where('pto_control_id', $pto_control['id'])
+            ->where('tipo', 'E');
+
+        if (!empty($ctx['retorno'])) {
+            if ($sentido === 'i') {
+                $query->where('fecha', '>=', $ctx['inicio'])->where('fecha', '<', $ctx['retorno']);
+            } else {
+                $query->where('fecha', '>', $ctx['retorno'])->where('fecha', '<=', $ctx['fin']);
+            }
+            $registro = self::puntosRecorridoMasCercano($query, $tiempoEsperado);
+        } else {
+            $query->where('fecha', '>=', $ctx['inicio'])->where('fecha', '<=', $ctx['fin']);
+            $primero = (clone $query)->orderBy('fecha', 'asc')->first();
+            if ($sentido === 'i') {
+                $registro = $primero;
+            } else {
+                $ultimo = (clone $query)->orderBy('fecha', 'desc')->first();
+                $registro = ($primero && $ultimo && (string) $primero->_id !== (string) $ultimo->_id) ? $ultimo : null;
+            }
+        }
+
+        if (!$registro) {
+            return null;
+        }
+        return self::resultadoDiferenciaPunto($tiempoEsperado, Carbon::parse($registro->fecha, 'America/Guayaquil'));
     }
 
     public static function determinar_sentido_unidad($lat, $lng, $puntoRetorno, $sentidoAnterior = 'i', $puntoInicio = null)
@@ -210,6 +496,9 @@ class FunctionsHelper
                         $puntoDespacho[$campo] = $puntoRuta[$campo];
                     }
                 }
+
+                // Check Ida / Regreso: si se desmarca en la ruta, también se limpia en el despacho
+                $puntoDespacho['sentido_marca'] = isset($puntoRuta['sentido_marca']) ? $puntoRuta['sentido_marca'] : '';
             }
         }
 

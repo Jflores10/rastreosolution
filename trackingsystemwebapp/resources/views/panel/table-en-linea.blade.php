@@ -31,6 +31,17 @@
                 $desde = new MongoDB\BSON\UTCDateTime(($desde->getTimestamp() * 1000));//Inicio
                 $hasta = new MongoDB\BSON\UTCDateTime(($hasta->getTimestamp() * 1000));//Fin
 
+                // Check Ida / Regreso de cada punto, tomado de la ruta (el despacho pudo crearse antes
+                // de marcarlo; solo en memoria, no se guarda) y hora real de ingreso al punto de retorno
+                if ($despacho->ruta) {
+                    App\Helper\FunctionsHelper::update_pto_control_despacho($despacho->ruta, $despacho);
+                }
+                $sentidosMarca = App\Helper\FunctionsHelper::sentidosMarcaPuntos($despacho->puntos_control);
+                $retornoGPSSentido = App\Helper\FunctionsHelper::tieneSentidoMarca($despacho->puntos_control)
+                    ? App\Helper\FunctionsHelper::horaRetornoGTGEO($despacho->puntos_control, $despacho->unidad_id, $desde, $hasta)
+                    : null;
+                $desdeSentido = $desde;
+
                 $total_puntoscontrol=count($despacho->puntos_control);
                 $_total_pc=1;
 
@@ -41,6 +52,7 @@
                     $puntoControlEsperado = null;
                     $intervalo = null;
                     $tiempoRango1 = 90;
+                    $sentidoMarca = isset($sentidosMarca[$loop->index]) ? $sentidosMarca[$loop->index] : '';
                     $puntoControlObj = App\PuntoControl::find($punto_control['id']);
 
                     if (isset($puntoControlObj)){
@@ -53,6 +65,26 @@
                             $consulta = $punto_control['tiempo_esperado']->toDateTime();
                             date_add($consulta, date_interval_create_from_date_string('10 hours'));
                         }
+
+                        if ($sentidoMarca !== '') {
+                            // Check Ida / Regreso: se busca solo en el tramo indicado
+                            $puntoControlEsperado = App\Helper\FunctionsHelper::buscarGTGEOPorSentido(
+                                $despacho->unidad_id,
+                                (int) $puntoControlObj->pdi,
+                                'E',
+                                $sentidoMarca,
+                                $desdeSentido,
+                                new MongoDB\BSON\UTCDateTime($tiempoEsperado->getTimestamp() * 1000),
+                                $hasta,
+                                $retornoGPSSentido
+                            );
+                            if (isset($puntoControlEsperado)) {
+                                $distanciaSentido = abs($puntoControlEsperado->fecha_gps->toDateTime()->getTimestamp() - $tiempoEsperado->getTimestamp()) / 60;
+                                if ($distanciaSentido > $tiempoRango1) {
+                                    $puntoControlEsperado = null;
+                                }
+                            }
+                        } else { // proceso normal (sin check Ida / Regreso)
 
                         if($primerpunto){
                             $puntoControlEsperado_inicio = App\Recorrido::orderBy('fecha_gps', 'desc')->where('tipo', 
@@ -347,6 +379,8 @@
                             }
                         }
 
+                        } // fin proceso normal (sin check Ida / Regreso)
+
                         $primerpunto=false;
                     }
 
@@ -370,10 +404,13 @@
                             $intervalo = '0';
                         }
 
-                        date_sub($fechaGPS, date_interval_create_from_date_string('10 hours')); 
-                        $desde = $fechaGPS_;
-                        $desde = new MongoDB\BSON\UTCDateTime(($desde->getTimestamp() * 1000));                        
-                        $consulta = $fechaGPS_;
+                        date_sub($fechaGPS, date_interval_create_from_date_string('10 hours'));
+                        // Los puntos con check Ida / Regreso no avanzan el inicio de búsqueda
+                        if ($sentidoMarca === '') {
+                            $desde = $fechaGPS_;
+                            $desde = new MongoDB\BSON\UTCDateTime(($desde->getTimestamp() * 1000));
+                            $consulta = $fechaGPS_;
+                        }
 
                         //date_sub($fechaGPS, date_interval_create_from_date_string('1 hours'));
                         $fechaLinea = $fechaGPS->format('H:i');
