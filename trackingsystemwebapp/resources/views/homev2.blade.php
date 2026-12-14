@@ -1043,6 +1043,146 @@ function sufijoContadorDiario(valor) {
 }
 
 // =========================
+// CONTADORES EN VIVO (SSE `unidad.contador`)
+// =========================
+// El parser publica `unidad.contador` justo al guardar una trama de contador (GTDAT, GTDTT RSC,
+// GTDTT DGT): es el valor vigente de cada sensor. Las tramas de posición (unidad.updated,
+// unidad.location, unidad.power) copian contadores leídos de la BD que pueden ser anteriores, así
+// que, dentro del mismo día, no se acepta un diario menor al último recibido por `unidad.contador`.
+var PARES_CONTADOR_SENSOR = [
+    ['contador_total', 'contador_diario'],
+    ['contador_total_sensor_2', 'contador_diario_sensor_2'],
+    ['contador_total_sensor_3', 'contador_diario_sensor_3']
+];
+/** uid -> { dia: 'YYYY-MM-DD' (Ecuador), valores: { campo: número } } */
+var contadoresVivos = {};
+
+/** Fecha de hoy en Ecuador (UTC-5 fijo), igual que el corte diario del servidor. */
+function diaContadoresHoy() {
+    return new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/** Estado de contadores en vivo de hoy para la unidad; los de otro día se descartan. */
+function contadoresVivosHoy(uid, crear) {
+    if (!uid) return null;
+    var hoy = diaContadoresHoy();
+    var st = contadoresVivos[uid];
+    if (st && st.dia !== hoy) {
+        delete contadoresVivos[uid];
+        st = null;
+    }
+    if (!st && crear) {
+        st = { dia: hoy, valores: {} };
+        contadoresVivos[uid] = st;
+    }
+    return st || null;
+}
+
+function numeroContadorValido(v) {
+    if (v === undefined || v === null || v === '') return null;
+    var n = Number(v);
+    return isNaN(n) ? null : n;
+}
+
+/**
+ * Evita que un payload con contadores anteriores haga retroceder lo ya recibido por
+ * `unidad.contador` hoy. Si el payload no trae un sensor, lo completa con el valor en vivo.
+ * Si trae un diario igual o mayor, lo acepta y lo guarda como el más reciente.
+ */
+function protegerContadoresVivos(unidad) {
+    if (!unidad) return;
+    var st = contadoresVivosHoy(normalizarUnidadId(unidad._id || unidad.unidad_id), false);
+    if (!st) return;
+    PARES_CONTADOR_SENSOR.forEach(function (par) {
+        var kT = par[0], kD = par[1];
+        var vivoD = st.valores[kD];
+        if (vivoD === undefined) return;
+        var entranteD = numeroContadorValido(unidad[kD]);
+        if (entranteD === null || entranteD < vivoD) {
+            unidad[kD] = vivoD;
+            if (st.valores[kT] !== undefined) unidad[kT] = st.valores[kT];
+        } else {
+            st.valores[kD] = entranteD;
+            var entranteT = numeroContadorValido(unidad[kT]);
+            if (entranteT !== null) st.valores[kT] = entranteT;
+        }
+    });
+}
+
+/** Contador de pasajeros de la lista (sensor 1: total | diario) con id para actualizarlo en vivo. */
+function htmlContadorUnidadLi(uid, total, diario) {
+    return '<span class="unidad-contador-disp" id="contador_' + uid + '">' + total + sufijoContadorDiario(diario) + '</span>';
+}
+
+/** Valor de un contador para la ventana del marcador (vacío: 0 en el sensor 1, '-' en el 2 y 3). */
+function textoContadorPopup(campo, valor) {
+    var n = numeroContadorValido(valor);
+    if (n !== null) return String(n);
+    return (campo === 'contador_total' || campo === 'contador_diario') ? '0' : '-';
+}
+
+function htmlContadorPopup(uid, campo, valor) {
+    return '<span class="popup-contador" data-uid="' + uid + '" data-campo="' + campo + '">' + textoContadorPopup(campo, valor) + '</span>';
+}
+
+/** Modelos de la unidad que guarda el front: icono de la lista (#i{id}) y fila (#{id}). */
+function modelosUnidadFront(uid) {
+    return [document.getElementById('i' + uid), document.getElementById(uid)]
+        .filter(function (el) { return el && el.currentU; })
+        .map(function (el) { return el.currentU; });
+}
+
+/** Valor vigente de un contador: el en vivo de hoy o, si no hay, el del modelo del front. */
+function valorContadorActual(uid, campo) {
+    var st = contadoresVivosHoy(uid, false);
+    if (st && st.valores[campo] !== undefined) return st.valores[campo];
+    var modelos = modelosUnidadFront(uid);
+    for (var i = 0; i < modelos.length; i++) {
+        if (numeroContadorValido(modelos[i][campo]) !== null) return modelos[i][campo];
+    }
+    return null;
+}
+
+/** Actualiza los contadores visibles en la ventana del marcador de la unidad (si está abierta). */
+function refrescarContadoresPopup(uid) {
+    if (!uid) return;
+    document.querySelectorAll('.popup-contador[data-uid="' + uid + '"]').forEach(function (el) {
+        var campo = el.getAttribute('data-campo');
+        el.textContent = textoContadorPopup(campo, valorContadorActual(uid, campo));
+    });
+}
+
+/** Aplica un evento `unidad.contador`: estado en vivo, modelos del front, lista y ventana. */
+function aplicarEventoContador(uid, data) {
+    var vals = {};
+    PARES_CONTADOR_SENSOR.forEach(function (par) {
+        par.forEach(function (campo) {
+            var n = numeroContadorValido(data[campo]);
+            if (n !== null) vals[campo] = n;
+        });
+    });
+    if (!Object.keys(vals).length) return;
+
+    var st = contadoresVivosHoy(uid, true);
+    Object.assign(st.valores, vals);
+
+    // Modelos guardados (los usa la ventana al hacer clic y los merges de otros eventos).
+    modelosUnidadFront(uid).forEach(function (m) { Object.assign(m, vals); });
+    var li = document.getElementById(uid);
+    if (li && li._pending_update) Object.assign(li._pending_update, vals);
+
+    // Lista: solo el número de pasajeros, sin reconstruir la fila.
+    var span = document.getElementById('contador_' + uid);
+    if (span) {
+        var total = numeroContadorValido(valorContadorActual(uid, 'contador_total'));
+        var diario = numeroContadorValido(valorContadorActual(uid, 'contador_diario'));
+        span.textContent = (total === null ? 0 : total) + sufijoContadorDiario(diario === null ? 0 : diario);
+    }
+
+    refrescarContadoresPopup(uid);
+}
+
+// =========================
 // GRUPOS DE UNIDADES (cooperativas con "Organizar unidades por grupos")
 // =========================
 // null = la cooperativa no maneja grupos (lista plana, sin filtro).
@@ -2497,6 +2637,17 @@ function conectarSSE(coopId) {
     });
 
 
+    // Contadores en vivo: el parser lo publica al guardar GTDAT (un sensor) o GTDTT RSC/DGT (los 3).
+    // Solo actualiza los números (lista y ventana del marcador), sin tocar posición, estado ni fila.
+    sse.addEventListener('unidad.contador', (evt) => {
+        try {
+            const data = JSON.parse(evt.data);
+            const uid = normalizarUnidadId(data && (data._id || data.unidad_id));
+            if (!uid || data.is_buff) return;
+            aplicarEventoContador(uid, data);
+        } catch (e) { console.warn('parse unidad.contador', e); }
+    });
+
     // fallback
     sse.onmessage = (evt) => {
         try {
@@ -2914,6 +3065,9 @@ function updateUnidadInList(unidad, opts) {
         console.warn('Merge existing meta failed', e);
     }
 
+    // Contadores en vivo: no retroceder a un valor anterior al último `unidad.contador` de hoy.
+    try { protegerContadoresVivos(unidad); } catch (e) {}
+
     // Construir campos paralelos a los usados en appendUnidades
     var fecha_gps = unidad.fecha_gps || null;
     var fecha_gps_marker = '-';
@@ -3091,7 +3245,7 @@ function updateUnidadInList(unidad, opts) {
                 ((unidad.rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                 vueltaHtml + sentido + ignicionHtml + '<i id="' + iId + '" onclick="velocimetro_change('+ (unidad.velocidad_actual || 0) +');" class="fa fa-bus" style="color:#F44336"></i>&nbsp' +
                 (unidad.descripcion || '') + '&nbsp&nbsp <i id="' + gId + '" onclick="$(\'#progress\').modal(\'show\');selectUnidad_GEOCODE(\''+ (unidad.latitud||'') +'\',\''+ (unidad.longitud||'') +'\');" class="fa fa-map-marker" style="color:#F44336"></i>&nbsp' + (fecha_gps_marker || '-') + '  <i class="fa fa-tachometer" style="color:#000E4C"></i>&nbsp' + Math.round(velocidad_num) + '' +
-                '&nbsp&nbsp&nbsp<i id="bolt_' + unidad._id + '"' + boltTitleAttr + ' style="color:#F44336"></i>&nbsp' + htmlVoltajeUnidadLi(unidad._id, voltaje, unidad.voltaje) + '&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#F44336"></i>&nbsp' + contador_total_disp + sufijoContadorDiario(contador_diario_disp) +
+                '&nbsp&nbsp&nbsp<i id="bolt_' + unidad._id + '"' + boltTitleAttr + ' style="color:#F44336"></i>&nbsp' + htmlVoltajeUnidadLi(unidad._id, voltaje, unidad.voltaje) + '&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#F44336"></i>&nbsp' + htmlContadorUnidadLi(unidad._id, contador_total_disp, contador_diario_disp) +
                 '&nbsp&nbsp&nbsp' + ((unidad.is_atm !== undefined && unidad.is_atm===1)?'<font color="green"><strong>ATM</strong></font>':'') +
                 '&nbsp&nbsp&nbsp|&nbsp&nbsp';
 
@@ -3111,7 +3265,7 @@ function updateUnidadInList(unidad, opts) {
                 ((unidad.rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                 vueltaHtml + ignicionHtml + '<i id="' + iId + '" onclick="velocimetro_change('+ (unidad.velocidad_actual || 0) +');" class="fa fa-bus" style="color:#f49a16"></i>&nbsp' + (unidad.descripcion||'') +
                 '&nbsp&nbsp<i id="' + gId + '" onclick="$(\'#progress\').modal(\'show\');selectUnidad_GEOCODE(\''+ (unidad.latitud||'') +'\',\''+ (unidad.longitud||'') +'\');" class="fa fa-map-marker" style="color:#f49a16"></i>&nbsp' + (fecha_gps_marker || '-') + '  <i class="fa fa-tachometer" style="color:#000E4C"></i>&nbsp' + Math.round(velocidad_num) + '' +
-                '&nbsp&nbsp&nbsp<i id="bolt_' + unidad._id + '"' + boltTitleAttr + ' style="color:#f49a16"></i>&nbsp' + htmlVoltajeUnidadLi(unidad._id, voltaje, unidad.voltaje) + '&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#f49a16"></i>&nbsp' + contador_total_disp + sufijoContadorDiario(contador_diario_disp) +
+                '&nbsp&nbsp&nbsp<i id="bolt_' + unidad._id + '"' + boltTitleAttr + ' style="color:#f49a16"></i>&nbsp' + htmlVoltajeUnidadLi(unidad._id, voltaje, unidad.voltaje) + '&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#f49a16"></i>&nbsp' + htmlContadorUnidadLi(unidad._id, contador_total_disp, contador_diario_disp) +
                 '&nbsp&nbsp&nbsp|&nbsp&nbsp';
 
             html += contPdAbiertaHtml + htmlPuertaDelanteraprLi(unidad, fecha_puerta_abierta_delanterapr, fecha_puerta_cerrada_delanterapr);
@@ -3130,7 +3284,7 @@ function updateUnidadInList(unidad, opts) {
                 ((unidad.rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                 vueltaHtml + sentido + ignicionHtml + '<i id="' + iId + '" onclick="velocimetro_change('+ (unidad.velocidad_actual || 0) +');" class="fa fa-bus" style="color:#00AA88"></i>&nbsp' + (unidad.descripcion||'') +
                 '&nbsp&nbsp<i id="' + gId + '" onclick="$(\'#progress\').modal(\'show\');selectUnidad_GEOCODE(\''+ (unidad.latitud||'') +'\',\''+ (unidad.longitud||'') +'\');" class="fa fa-map-marker" style="color:#00AA88"></i>&nbsp' + (fecha_gps_marker || '-') + '  <i class="fa fa-tachometer" style="color:#000E4C"></i>&nbsp' + Math.round(velocidad_num) + '' +
-                '&nbsp&nbsp&nbsp<i id="bolt_' + unidad._id + '"' + boltTitleAttr + ' style="color:#00AA88"></i>&nbsp' + htmlVoltajeUnidadLi(unidad._id, voltaje, unidad.voltaje) + '&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#00AA88"></i>&nbsp' + contador_total_disp + sufijoContadorDiario(contador_diario_disp) +
+                '&nbsp&nbsp&nbsp<i id="bolt_' + unidad._id + '"' + boltTitleAttr + ' style="color:#00AA88"></i>&nbsp' + htmlVoltajeUnidadLi(unidad._id, voltaje, unidad.voltaje) + '&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#00AA88"></i>&nbsp' + htmlContadorUnidadLi(unidad._id, contador_total_disp, contador_diario_disp) +
                 '&nbsp&nbsp&nbsp|&nbsp&nbsp';
 
             html += contPdAbiertaHtml + htmlPuertaDelanteraprLi(unidad, fecha_puerta_abierta_delanterapr, fecha_puerta_cerrada_delanterapr);
@@ -3149,7 +3303,7 @@ function updateUnidadInList(unidad, opts) {
                 ((unidad.rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                 vueltaHtml + ignicionHtml + '<i id="' + iId + '" onclick="velocimetro_change('+ (unidad.velocidad_actual || 0) +');" class="fa fa-bus" style="color:#990073"></i>&nbsp' + (unidad.descripcion||'') +
                 '&nbsp&nbsp<i id="' + gId + '" onclick="$(\'#progress\').modal(\'show\');selectUnidad_GEOCODE(\''+ (unidad.latitud||'') +'\',\''+ (unidad.longitud||'') +'\');" class="fa fa-map-marker" style="color:#990073"></i>&nbsp' + (fecha_gps_marker || '-') + '  <i class="fa fa-tachometer" style="color:#000E4C"></i>&nbsp' + Math.round(velocidad_num) + '' +
-                '&nbsp&nbsp&nbsp<i id="bolt_' + unidad._id + '"' + boltTitleAttr + ' style="color:#990073"></i>&nbsp' + htmlVoltajeUnidadLi(unidad._id, voltaje, unidad.voltaje) + '&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#990073"></i>&nbsp' + contador_total_disp + sufijoContadorDiario(contador_diario_disp) +
+                '&nbsp&nbsp&nbsp<i id="bolt_' + unidad._id + '"' + boltTitleAttr + ' style="color:#990073"></i>&nbsp' + htmlVoltajeUnidadLi(unidad._id, voltaje, unidad.voltaje) + '&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#990073"></i>&nbsp' + htmlContadorUnidadLi(unidad._id, contador_total_disp, contador_diario_disp) +
                 '&nbsp&nbsp&nbsp|&nbsp&nbsp';
 
             html += contPdAbiertaHtml + htmlPuertaDelanteraprLi(unidad, fecha_puerta_abierta_delanterapr, fecha_puerta_cerrada_delanterapr);
@@ -5101,6 +5255,8 @@ $("#velocimetro").myfunc({divFact:10});
     })();
 
     function setMarcadorUnidad(unidad, fecha_gps_, fecha_servidor_, _is) {
+        // Contadores en vivo: la ventana no muestra un valor anterior al último `unidad.contador` de hoy.
+        try { protegerContadoresVivos(unidad); } catch (e) {}
         registrarIconoUnidad(unidad);
         var uidEstadoDia = normalizarUnidadId(unidad._id || unidad.unidad_id);
         mergeEstadoDiaUnidad(uidEstadoDia, unidad);
@@ -5196,12 +5352,13 @@ $("#velocimetro").myfunc({divFact:10});
                 `<li><strong>Placa:</strong> ${unidad.placa || '-'}</li>` +
                 `<li><strong>Velocidad:</strong> ${unidad.velocidad_actual || 0} km/h</li>` +
                 `<li><strong>Voltaje:</strong> ${unidad.voltaje || '-'} v</li>` +
-                `<li><strong>C. Total:</strong> ${unidad.contador_total != null ? unidad.contador_total : 0}</li>` +
-                (OCULTAR_CONTADOR_DIARIO ? "" : `<li><strong>C. Diario:</strong> ${unidad.contador_diario != null ? unidad.contador_diario : 0}</li>`) +
-                '<li><strong>C. Total 2:</strong>&nbsp' + ((unidad.contador_total_sensor_2 != undefined) ? unidad.contador_total_sensor_2 : '-') + '</li>' +
-                (OCULTAR_CONTADOR_DIARIO ? '' : '<li><strong>C. Diario 2:</strong>&nbsp' + ((unidad.contador_diario_sensor_2 != undefined) ? unidad.contador_diario_sensor_2 : '-') + '</li>') +
-                '<li><strong>C. Total 3:</strong>&nbsp' + ((unidad.contador_total_sensor_3 != undefined) ? unidad.contador_total_sensor_3 : '-') + '</li>' +
-                (OCULTAR_CONTADOR_DIARIO ? '' : '<li><strong>C. Diario 3:</strong>&nbsp' + ((unidad.contador_diario_sensor_3 != undefined) ? unidad.contador_diario_sensor_3 : '-') + '</li>') +
+                // Contadores con data-uid/data-campo: `unidad.contador` los actualiza en vivo.
+                '<li><strong>C. Total:</strong> ' + htmlContadorPopup(uidEstadoDia, 'contador_total', unidad.contador_total) + '</li>' +
+                (OCULTAR_CONTADOR_DIARIO ? "" : '<li><strong>C. Diario:</strong> ' + htmlContadorPopup(uidEstadoDia, 'contador_diario', unidad.contador_diario) + '</li>') +
+                '<li><strong>C. Total 2:</strong>&nbsp' + htmlContadorPopup(uidEstadoDia, 'contador_total_sensor_2', unidad.contador_total_sensor_2) + '</li>' +
+                (OCULTAR_CONTADOR_DIARIO ? '' : '<li><strong>C. Diario 2:</strong>&nbsp' + htmlContadorPopup(uidEstadoDia, 'contador_diario_sensor_2', unidad.contador_diario_sensor_2) + '</li>') +
+                '<li><strong>C. Total 3:</strong>&nbsp' + htmlContadorPopup(uidEstadoDia, 'contador_total_sensor_3', unidad.contador_total_sensor_3) + '</li>' +
+                (OCULTAR_CONTADOR_DIARIO ? '' : '<li><strong>C. Diario 3:</strong>&nbsp' + htmlContadorPopup(uidEstadoDia, 'contador_diario_sensor_3', unidad.contador_diario_sensor_3) + '</li>') +
                 `<li><strong>Estado:</strong> ${estado}</li>` +
                 `<li><strong>Fecha de servidor:</strong><br>${fecha}</li>` +
                 `<li><strong>Fecha de GPS:</strong><br>${fecha_gps}</li>` +
@@ -5836,7 +5993,7 @@ $("#velocimetro").myfunc({divFact:10});
                                     ((data.unidades[i].rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                                 vueltaHtmlI+sentido+ignicionHtmlI+'<i id="' + iId + '" onclick="velocimetro_change('+data.unidades[i].velocidad_actual+');$(\'#progress\').modal(\'show\');selectUnidad(\''+ data.unidades[i]._id+'\',\''+fecha_gps_marker+'\',\''+fecha_servidor+'\',1);" class="fa fa-bus" style="color:#F44336"></i>&nbsp'+ 
                                 data.unidades[i].descripcion+'&nbsp&nbsp <i id="' + gId + '" onclick="$(\'#progress\').modal(\'show\');selectUnidad_GEOCODE(\''+ data.unidades[i].latitud+'\',\''+ data.unidades[i].longitud+'\');" class="fa fa-map-marker" style="color:#F44336"></i>&nbsp'+fecha_gps+'  <i class="fa fa-tachometer" style="color:#000E4C"></i>&nbsp'+  Math.round(data.unidades[i].velocidad_actual)+''+'&nbsp&nbsp&nbsp<i class="fa fa-bolt" style="color:#F44336"></i>&nbsp'+htmlVoltajeUnidadLi(data.unidades[i]._id, voltaje, data.unidades[i].voltaje)
-                                +'&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#F44336"></i>&nbsp'+data.unidades[i].contador_total+sufijoContadorDiario(data.unidades[i].contador_diario)
+                                +'&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#F44336"></i>&nbsp'+htmlContadorUnidadLi(data.unidades[i]._id, data.unidades[i].contador_total, data.unidades[i].contador_diario)
                                 +'&nbsp&nbsp&nbsp'+((data.unidades[i].is_atm !== "undefined")?((data.unidades[i].is_atm===0)?'':((data.unidades[i].is_atm===1)?'<font color="green"><strong>ATM</strong></font>':'')):'')
                                 +'&nbsp&nbsp&nbsp|&nbsp&nbsp'
                                 + contPdAbiertaHtmlI + htmlPuertaDelanteraprLi(data.unidades[i], fecha_puerta_abierta_delanterapr, fecha_puerta_cerrada_delanterapr)
@@ -5859,7 +6016,7 @@ $("#velocimetro").myfunc({divFact:10});
                                     ((data.unidades[i].rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                                 vueltaHtmlI+ignicionHtmlI+'<i id="' + iId + '" onclick="velocimetro_change('+data.unidades[i].velocidad_actual+');$(\'#progress\').modal(\'show\');selectUnidad(\''+ data.unidades[i]._id+'\',\''+fecha_gps_marker+'\',\''+fecha_servidor+'\',1);" class="fa fa-bus" style="color:#f49a16"></i>&nbsp'+ data.unidades[i].descripcion
                                 +'&nbsp&nbsp<i id="' + gId + '" onclick="$(\'#progress\').modal(\'show\');selectUnidad_GEOCODE(\''+ data.unidades[i].latitud+'\',\''+ data.unidades[i].longitud+'\');" class="fa fa-map-marker" style="color:#f49a16"></i>&nbsp'+fecha_gps+'  <i class="fa fa-tachometer" style="color:#000E4C"></i>&nbsp'+ Math.round(data.unidades[i].velocidad_actual)+''+'&nbsp&nbsp&nbsp<i class="fa fa-bolt" style="color:#f49a16"></i>&nbsp'+htmlVoltajeUnidadLi(data.unidades[i]._id, voltaje, data.unidades[i].voltaje)
-                                +'&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#f49a16"></i>&nbsp'+data.unidades[i].contador_total+sufijoContadorDiario(data.unidades[i].contador_diario)
+                                +'&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#f49a16"></i>&nbsp'+htmlContadorUnidadLi(data.unidades[i]._id, data.unidades[i].contador_total, data.unidades[i].contador_diario)
                                 +'&nbsp&nbsp&nbsp'+((data.unidades[i].is_atm !== "undefined")?((data.unidades[i].is_atm===0)?'':((data.unidades[i].is_atm===1)?'<font color="green"><strong>ATM</strong></font>':'')):'')
                                 +'&nbsp&nbsp&nbsp|&nbsp&nbsp'
                                 + contPdAbiertaHtmlI + htmlPuertaDelanteraprLi(data.unidades[i], fecha_puerta_abierta_delanterapr, fecha_puerta_cerrada_delanterapr)
@@ -5882,7 +6039,7 @@ $("#velocimetro").myfunc({divFact:10});
                                     ((data.unidades[i].rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                                 vueltaHtmlI+sentido+ignicionHtmlI+'<i id="' + iId + '" onclick="velocimetro_change('+data.unidades[i].velocidad_actual+');$(\'#progress\').modal(\'show\');selectUnidad(\''+ data.unidades[i]._id+'\',\''+fecha_gps_marker+'\',\''+fecha_servidor+'\',1);" class="fa fa-bus" style="color:#00AA88"></i>&nbsp'+ data.unidades[i].descripcion
                                 +'&nbsp&nbsp<i id="' + gId + '" onclick="$(\'#progress\').modal(\'show\');selectUnidad_GEOCODE(\''+ data.unidades[i].latitud+'\',\''+ data.unidades[i].longitud+'\');" class="fa fa-map-marker" style="color:#00AA88"></i>&nbsp'+fecha_gps+'  <i class="fa fa-tachometer" style="color:#000E4C"></i>&nbsp'+ Math.round(data.unidades[i].velocidad_actual)+''+'&nbsp&nbsp&nbsp<i class="fa fa-bolt" style="color:#00AA88"></i>&nbsp'+htmlVoltajeUnidadLi(data.unidades[i]._id, voltaje, data.unidades[i].voltaje)+'&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#00AA88"></i>&nbsp'
-                                +data.unidades[i].contador_total+sufijoContadorDiario(data.unidades[i].contador_diario)
+                                +htmlContadorUnidadLi(data.unidades[i]._id, data.unidades[i].contador_total, data.unidades[i].contador_diario)
                                 +'&nbsp&nbsp&nbsp'+((data.unidades[i].is_atm !== "undefined")?((data.unidades[i].is_atm===0)?'':((data.unidades[i].is_atm===1)?'<font color="green"><strong>ATM</strong></font>':'')):'')
                                 +'&nbsp&nbsp&nbsp|&nbsp&nbsp'
                                 + contPdAbiertaHtmlI + htmlPuertaDelanteraprLi(data.unidades[i], fecha_puerta_abierta_delanterapr, fecha_puerta_cerrada_delanterapr)
@@ -5906,8 +6063,8 @@ $("#velocimetro").myfunc({divFact:10});
                                 ((data.unidades[i].climatizada==true)?'<img src="../images/snowflake.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                                 ((data.unidades[i].rampa==true)?'<img src="../images/disabled.png" height="20" width="20">&nbsp&nbsp':'&nbsp&nbsp')+
                                 vueltaHtmlI+ignicionHtmlI+'<i id="' + iId + '" onclick="velocimetro_change('+data.unidades[i].velocidad_actual+');$(\'#progress\').modal(\'show\');selectUnidad(\''+ data.unidades[i]._id+'\',\''+fecha_gps_marker+'\',\''+fecha_servidor+'\',1);" class="fa fa-bus" style="color:#990073"></i>&nbsp' + data.unidades[i].descripcion 
-                                + '&nbsp&nbsp<i id="' + gId + '" onclick="$(\'#progress\').modal(\'show\');selectUnidad_GEOCODE(\''+ data.unidades[i].latitud+'\',\''+ data.unidades[i].longitud+'\');" class="fa fa-map-marker" style="color:#990073"></i>&nbsp' + fecha_gps + '  <i class="fa fa-tachometer" style="color:#000E4C"></i>&nbsp' + Math.round(data.unidades[i].velocidad_actual) + '' + '&nbsp&nbsp&nbsp<i class="fa fa-bolt" style="color:#990073"></i>&nbsp' + htmlVoltajeUnidadLi(data.unidades[i]._id, voltaje, data.unidades[i].voltaje) + '&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#990073"></i>&nbsp' + data.unidades[i].contador_total 
-                                + sufijoContadorDiario(data.unidades[i].contador_diario)
+                                + '&nbsp&nbsp<i id="' + gId + '" onclick="$(\'#progress\').modal(\'show\');selectUnidad_GEOCODE(\''+ data.unidades[i].latitud+'\',\''+ data.unidades[i].longitud+'\');" class="fa fa-map-marker" style="color:#990073"></i>&nbsp' + fecha_gps + '  <i class="fa fa-tachometer" style="color:#000E4C"></i>&nbsp' + Math.round(data.unidades[i].velocidad_actual) + '' + '&nbsp&nbsp&nbsp<i class="fa fa-bolt" style="color:#990073"></i>&nbsp' + htmlVoltajeUnidadLi(data.unidades[i]._id, voltaje, data.unidades[i].voltaje) + '&nbsp&nbsp&nbsp<i class="fa fa-users" style="color:#990073"></i>&nbsp'
+                                + htmlContadorUnidadLi(data.unidades[i]._id, data.unidades[i].contador_total, data.unidades[i].contador_diario)
                                 +'&nbsp&nbsp&nbsp'+((data.unidades[i].is_atm !== "undefined")?((data.unidades[i].is_atm===0)?'':((data.unidades[i].is_atm===1)?'<font color="green"><strong>ATM</strong></font>':'')):'')
                                 +'&nbsp&nbsp&nbsp|&nbsp&nbsp'
                                 + contPdAbiertaHtmlI + htmlPuertaDelanteraprLi(data.unidades[i], fecha_puerta_abierta_delanterapr, fecha_puerta_cerrada_delanterapr)
@@ -6168,6 +6325,8 @@ $("#velocimetro").myfunc({divFact:10});
                 var infoWindow = new google.maps.InfoWindow({
                     content : html
                 });
+                // Al abrirse, los contadores toman el valor en vivo (`unidad.contador`).
+                google.maps.event.addListener(infoWindow, 'domready', function () { refrescarContadoresPopup(normalizarUnidadId(id)); });
             
                 mk.addListener('click', function () {
                     infoWindow.open(map, mk);
@@ -6224,6 +6383,8 @@ $("#velocimetro").myfunc({divFact:10});
             var infoWindow = new google.maps.InfoWindow({
                 content : html
             });
+            // Al abrirse, los contadores toman el valor en vivo (`unidad.contador`).
+            google.maps.event.addListener(infoWindow, 'domready', function () { refrescarContadoresPopup(normalizarUnidadId(id)); });
         
             mk.addListener('click', function () {
                 infoWindow.open(map, mk);

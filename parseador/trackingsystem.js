@@ -2514,6 +2514,27 @@ function onClientConnected(socket) {
           }, { writeConcern: { w: 0 } });
         };
 
+        /**
+         * Publica en tiempo real (SSE `unidad.contador`) el contador recién guardado de un sensor,
+         * para que la app actualice los pasajeros en vivo en cuanto llega la trama GTDAT.
+         * Solo se llama tras guardar (nunca con BUFF), así que lleva el mismo valor que la BD.
+         */
+        const publicarContadorRealtime = function (unidad, tag, total, diario) {
+          const sufijo = tag === 'P2' ? '_sensor_2' : (tag === 'P3' ? '_sensor_3' : '');
+          const payload = {
+            type: 'unidad.contador',
+            _id: String(unidad._id),
+            unidad_id: String(unidad._id),
+            imei: unidad.imei,
+            sensor: tag,
+            cooperativa_id: unidad.cooperativa_id ? String(unidad.cooperativa_id).trim() : null,
+            _raw_message: message
+          };
+          payload['contador_total' + sufijo] = total;
+          payload['contador_diario' + sufijo] = diario;
+          enviarALaravelPorWS(payload);
+        };
+
         let puerta1, puerta2, puerta3;
 
         if (data[flag] === '>PC' || data[flag] === '>PC3') {
@@ -2575,6 +2596,7 @@ function onClientConnected(socket) {
                       $set: { contador_total_sensor_3: toInteger(data[count]), contador_diario_sensor_3: contador_diario, contador_inicial_sensor_3: contador_inicial, contador_diario_base_sensor_3: contador_diario_base, is_atm: (message.includes(ATM) ? 1 : 0), evento: data[status] }
                     }, { writeConcern: { w: 0 } });
                   }
+                  publicarContadorRealtime(document, tag, toInteger(data[count]), contador_diario);
                 }
               }
             });
@@ -2643,6 +2665,8 @@ function onClientConnected(socket) {
                     dbTrackingSystem.collection('unidads').updateOne({ _id: document._id }, {
                       $set: { contador_total: toInteger(data[count]), contador_diario: contador_diario, contador_inicial: contador_inicial, contador_diario_base: calc.contador_diario_base, is_atm: (message.includes(ATM) ? 1 : 0), evento: data[status] }
                     }, { writeConcern: { w: 0 } });
+                    // Esta rama guarda siempre en los campos del sensor 1.
+                    publicarContadorRealtime(document, 'P1', toInteger(data[count]), contador_diario);
                   }
                 }
               });
@@ -4132,6 +4156,25 @@ function onClientConnected(socket) {
                   is_atm: (message.includes(ATM) ? 1 : 0)
                 }
               }, { writeConcern: { w: 0 } });
+
+              // Tiempo real (SSE `unidad.contador`): los 3 sensores recién guardados, para
+              // que la app actualice los pasajeros en vivo (GTDTT RSC y GTDTT DGT).
+              enviarALaravelPorWS({
+                type: 'unidad.contador',
+                _id: String(document._id),
+                unidad_id: String(document._id),
+                imei: document.imei,
+                sensor: 'ALL',
+                protocolo: PROTOCOLO_GTDTT,
+                cooperativa_id: document.cooperativa_id ? String(document.cooperativa_id).trim() : null,
+                contador_total: s1.total,
+                contador_diario: s1.diario,
+                contador_total_sensor_2: s2.total,
+                contador_diario_sensor_2: s2.diario,
+                contador_total_sensor_3: s3.total,
+                contador_diario_sensor_3: s3.diario,
+                _raw_message: message
+              });
             }
 
             // Historial: un máximo erróneo (total de la unidad lejos del máximo) no se guarda como
