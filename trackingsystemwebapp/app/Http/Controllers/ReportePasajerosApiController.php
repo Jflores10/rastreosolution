@@ -192,6 +192,10 @@ class ReportePasajerosApiController extends Controller
         $servicio = app(CajaComunService::class);
         $cm = $servicio->puntosManualesRango($conManual, $desde, $hasta);
         $sensores = $request->input('incluir_sensores') ? $servicio->lecturasSensoresRango($ids, $desde, $hasta) : [];
+        // CMH / CMA: contador manual del último día del periodo y del día anterior.
+        $diaAnterior = Carbon::parse($hasta, 'UTC')->subDay()->format('Y-m-d');
+        $cmHoy = $servicio->primerManualDia($conManual, $hasta);
+        $cmAyer = $servicio->primerManualDia($conManual, $diaAnterior);
 
         $filas = [];
         foreach ($ids as $uid) {
@@ -199,6 +203,8 @@ class ReportePasajerosApiController extends Controller
                 'unidad_id' => $uid,
                 'contador_manual' => in_array($uid, $conManual, true),
                 'cm' => array_key_exists($uid, $cm) ? $cm[$uid] : null,
+                'cm_hoy' => array_key_exists($uid, $cmHoy) ? $cmHoy[$uid] : null,
+                'cm_ayer' => array_key_exists($uid, $cmAyer) ? $cmAyer[$uid] : null,
             ];
             if (isset($sensores[$uid])) {
                 $fila['diario'] = $sensores[$uid]['diario'];

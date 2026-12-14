@@ -224,6 +224,35 @@ class CajaComunService
     }
 
     /**
+     * Contador manual (sensor delantero) de un día: el primero ingresado en sus despachos (el
+     * "inicial" de Caja Común).
+     *
+     * @param array $ids unidad ids (string)
+     * @param string $dia Y-m-d
+     * @return array [unidad_id => int|null]
+     */
+    public function primerManualDia(array $ids, $dia)
+    {
+        $ids = array_map('strval', $ids);
+        $resultado = array_fill_keys($ids, null);
+        if (empty($ids))
+            return $resultado;
+
+        $porDia = $this->despachosPorDia($ids, $dia, $dia);
+        foreach (isset($porDia[$dia]) ? $porDia[$dia] : [] as $uid => $despachos) {
+            if (!array_key_exists($uid, $resultado))
+                continue;
+            foreach ($despachos as $despacho) {
+                if ($despacho->contador_manual !== null) {
+                    $resultado[$uid] = (int) $despacho->contador_manual;
+                    break;
+                }
+            }
+        }
+        return $resultado;
+    }
+
+    /**
      * Pasajeros por sensor de días ya registrados, desde las lecturas del equipo (recorridos
      * GTDAT, donde el parseador guarda GTDAT y GTDTT): por cada día, mayor - menor lectura (>0)
      * del sensor; el diario del rango es la suma de los días. El total (CA) es la mayor lectura
