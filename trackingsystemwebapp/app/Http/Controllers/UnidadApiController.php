@@ -217,7 +217,8 @@ class UnidadApiController extends Controller
     /**
      * v2: Inicial, Final y Puntos de hoy por sensor (mismo cálculo que Caja Común), solo para
      * unidades de cooperativas con "Registrar contador manual al crear despachos".
-     * Mismas unidades que index_v2 (según el tipo de usuario).
+     * Solo las unidades pedidas en `unidad_ids` (máx. 20) que el usuario puede ver
+     * (mismas reglas que index_v2 según el tipo de usuario).
      */
     public function cajaComunHoy_v2(Request $request)
     {
@@ -243,15 +244,31 @@ class UnidadApiController extends Controller
             return response()->json(['error' => true, 'api_version' => 'v2', 'message' => 'Usuario inactivo.'], 403);
         }
 
+        // Solo las unidades que la app muestra (`unidad_ids`): el cálculo consulta `recorridos`
+        // por unidad y sensor, y hacerlo para todas las unidades del usuario es muy pesado.
+        $pedidas = $request->input('unidad_ids', []);
+        if (is_string($pedidas)) {
+            $pedidas = explode(',', $pedidas);
+        }
+        $pedidas = is_array($pedidas) ? array_values(array_filter(array_map('trim', $pedidas), 'strlen')) : [];
+        if (empty($pedidas)) {
+            return response()->json(['error' => false, 'api_version' => 'v2',
+                'dia' => Carbon::now('America/Guayaquil')->format('Y-m-d'), 'unidades' => []], 200);
+        }
+        $pedidas = array_slice($pedidas, 0, 20);
+
         $tipo = $user->tipo_usuario->valor;
         if ($tipo == '1') {
-            $unidades = Unidad::with('cooperativa')->where('estado', 'A')->get();
+            $permitidas = $pedidas;
         } elseif ($tipo == '4') {
-            $pertenecientes = is_array($user->unidades_pertenecientes) ? $user->unidades_pertenecientes : [];
-            $unidades = Unidad::with('cooperativa')->where('estado', 'A')->whereIn('_id', $pertenecientes)->get();
+            $pertenecientes = is_array($user->unidades_pertenecientes) ? array_map('strval', $user->unidades_pertenecientes) : [];
+            $permitidas = array_values(array_intersect($pedidas, $pertenecientes));
         } else {
             return response()->json(['error' => true, 'api_version' => 'v2', 'message' => 'Tipo de usuario no permitido para este recurso.'], 403);
         }
+        $unidades = empty($permitidas)
+            ? collect()
+            : Unidad::with('cooperativa')->where('estado', 'A')->whereIn('_id', $permitidas)->get();
 
         // Solo cooperativas con contador manual (las demás no usan Caja Común).
         $conManual = $unidades->filter(function ($unidad) {
