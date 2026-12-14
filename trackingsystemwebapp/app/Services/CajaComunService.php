@@ -133,6 +133,57 @@ class CajaComunService
         return $resultado;
     }
 
+    /**
+     * Inicial, final y puntos de cada sensor por unidad en un día, con las mismas reglas que
+     * generar() (para la app: contadores en vivo). Incluye todas las unidades dadas, tengan o
+     * no despachos ese día (sin despachos, el sensor delantero queda en null).
+     *
+     * @param \Illuminate\Support\Collection|array $unidades
+     * @param string $dia Y-m-d
+     * @return array [unidad_id => ['inicial','final','puntos','inicial_2','final_2','puntos_2','inicial_3','final_3','puntos_3']]
+     */
+    public function resumenDia($unidades, $dia)
+    {
+        $porId = [];
+        foreach ($unidades as $unidad)
+            $porId[(string) $unidad->_id] = $unidad;
+        if (empty($porId))
+            return [];
+
+        $ids = array_map('strval', array_keys($porId));
+        $porDia = $this->despachosPorDia($ids, $dia, $dia);
+        $despachosDia = isset($porDia[$dia]) ? $porDia[$dia] : [];
+        $siguientes = $this->primerManualDespues($ids, $dia);
+
+        $resumen = [];
+        foreach ($porId as $uid => $unidad) {
+            // Sensor delantero: igual que generar() para un solo día.
+            $manuales = [];
+            foreach (isset($despachosDia[$uid]) ? $despachosDia[$uid] : [] as $despacho)
+                if ($despacho->contador_manual !== null)
+                    $manuales[] = (int) $despacho->contador_manual;
+            $inicial = count($manuales) ? $manuales[0] : null;
+            $final = null;
+            if ($inicial !== null) {
+                if (isset($siguientes[$uid]))
+                    $final = $siguientes[$uid];
+                elseif (count($manuales) > 1)
+                    $final = end($manuales);
+            }
+
+            $s2 = $this->lecturasSensor($unidad, $dia, 2);
+            $s3 = $this->lecturasSensor($unidad, $dia, 3);
+            $resumen[$uid] = [
+                'inicial' => $inicial,
+                'final' => $final,
+                'puntos' => $final !== null ? $final - $inicial : null,
+                'inicial_2' => $s2[0], 'final_2' => $s2[1], 'puntos_2' => $s2[1] - $s2[0],
+                'inicial_3' => $s3[0], 'final_3' => $s3[1], 'puntos_3' => $s3[1] - $s3[0],
+            ];
+        }
+        return $resumen;
+    }
+
     /** Grupos activos de la cooperativa en su orden; null si no maneja grupos. */
     private function grupos(Cooperativa $cooperativa)
     {

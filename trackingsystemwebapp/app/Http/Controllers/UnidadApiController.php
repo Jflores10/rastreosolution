@@ -12,6 +12,7 @@ use Carbon\Carbon;
 use MongoDB\BSON\ObjectID;
 use App\User;
 use App\Services\LocationIqReverseGeocodeService;
+use App\Services\CajaComunService;
 class UnidadApiController extends Controller
 {
     public function index(Request $request)
@@ -210,6 +211,67 @@ class UnidadApiController extends Controller
             'api_version' => 'v2',
             'unidades' => $unidades,
             'rutasUnidad' => $rutaunidad,
+        ], 200);
+    }
+
+    /**
+     * v2: Inicial, Final y Puntos de hoy por sensor (mismo cálculo que Caja Común), solo para
+     * unidades de cooperativas con "Registrar contador manual al crear despachos".
+     * Mismas unidades que index_v2 (según el tipo de usuario).
+     */
+    public function cajaComunHoy_v2(Request $request)
+    {
+        set_time_limit(0);
+        $validator = Validator::make($request->all(), [
+            'usuario_id' => 'required',
+        ], [
+            'usuario_id.required' => 'El identificador del usuario es obligatorio.',
+        ]);
+        if ($validator->fails()) {
+            return response()->json([
+                'error' => true,
+                'api_version' => 'v2',
+                'messages' => $validator->errors(),
+            ], 422);
+        }
+
+        $user = User::find(trim($request->input('usuario_id')));
+        if (!$user) {
+            return response()->json(['error' => true, 'api_version' => 'v2', 'message' => 'Usuario no encontrado.'], 404);
+        }
+        if ($user->estado !== 'A') {
+            return response()->json(['error' => true, 'api_version' => 'v2', 'message' => 'Usuario inactivo.'], 403);
+        }
+
+        $tipo = $user->tipo_usuario->valor;
+        if ($tipo == '1') {
+            $unidades = Unidad::with('cooperativa')->where('estado', 'A')->get();
+        } elseif ($tipo == '4') {
+            $pertenecientes = is_array($user->unidades_pertenecientes) ? $user->unidades_pertenecientes : [];
+            $unidades = Unidad::with('cooperativa')->where('estado', 'A')->whereIn('_id', $pertenecientes)->get();
+        } else {
+            return response()->json(['error' => true, 'api_version' => 'v2', 'message' => 'Tipo de usuario no permitido para este recurso.'], 403);
+        }
+
+        // Solo cooperativas con contador manual (las demás no usan Caja Común).
+        $conManual = $unidades->filter(function ($unidad) {
+            return $unidad->cooperativa && $unidad->cooperativa->contador_manual === true;
+        });
+
+        // Día de hoy en Ecuador, la misma escala de días que Caja Común.
+        $dia = Carbon::now('America/Guayaquil')->format('Y-m-d');
+        $resumen = app(CajaComunService::class)->resumenDia($conManual, $dia);
+
+        $filas = [];
+        foreach ($resumen as $uid => $valores) {
+            $filas[] = array_merge(['unidad_id' => $uid], $valores);
+        }
+
+        return response()->json([
+            'error' => false,
+            'api_version' => 'v2',
+            'dia' => $dia,
+            'unidades' => $filas,
         ], 200);
     }
 
