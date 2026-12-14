@@ -148,6 +148,31 @@ class UnidadApiController extends Controller
             ], 403);
         }
 
+        // Despacho pendiente de hoy por unidad: UNA sola consulta para todas las unidades
+        // (antes era una por unidad, más otra por su ruta y otra por su conductor).
+        // Ordenado por fecha ascendente, se queda el primero de cada unidad, igual que el
+        // `orderBy('fecha','asc')->first()` que se hacía por unidad.
+        $unidadIds = array();
+        foreach ($unidades as $unidad) {
+            $unidadIds[] = $unidad['_id'];
+        }
+        $despachoPorUnidad = array();
+        if (!empty($unidadIds)) {
+            $despachos = Despacho::with('ruta', 'conductor')
+                ->where('estado', 'P')
+                ->whereIn('unidad_id', $unidadIds)
+                ->where('fecha', '>=', $desde)
+                ->where('fecha', '<=', $hasta)
+                ->orderBy('fecha', 'asc')
+                ->get();
+            foreach ($despachos as $despacho) {
+                $clave = (string) $despacho->unidad_id;
+                if (!isset($despachoPorUnidad[$clave])) {
+                    $despachoPorUnidad[$clave] = $despacho;
+                }
+            }
+        }
+
         $rutaunidad = array();
         $geoService = app(LocationIqReverseGeocodeService::class);
         foreach ($unidades as $unidad) {
@@ -158,20 +183,19 @@ class UnidadApiController extends Controller
                 $unidad->setAttribute('direccion_texto', $geoService->direccionExactaCacheada($unidad->latitud, $unidad->longitud));
             }
 
-            $ruta_actual = Despacho::orderBy('fecha', 'asc')->where('estado', 'P')->where('unidad_id', $unidad['_id'])
-                ->where('fecha', '>=', $desde)
-                ->where('fecha', '<=', $hasta)->first();
+            $clave = (string) $unidad['_id'];
+            $ruta_actual = isset($despachoPorUnidad[$clave]) ? $despachoPorUnidad[$clave] : null;
 
             $ruta = '';
             $ruta_fecha = '';
             $ruta_conductor = '';
 
             if (isset($ruta_actual)) {
-                $ruta = $ruta_actual->ruta->descripcion;
+                $ruta = $ruta_actual->ruta ? $ruta_actual->ruta->descripcion : '';
                 $ruta_fecha = $ruta_actual->fecha;
                 date_add($ruta_fecha, date_interval_create_from_date_string('5 hours'));
                 $ruta_fecha = $ruta_fecha->format('H:i');
-                $ruta_conductor = $ruta_actual->conductor->nombre_mostrar;
+                $ruta_conductor = $ruta_actual->conductor ? $ruta_actual->conductor->nombre_mostrar : '';
             }
             $rutaunidad[] = array(
                 'unidad_id' => $unidad['_id'],
