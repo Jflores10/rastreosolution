@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Despacho;
+use App\Services\CajaComunService;
+use App\Unidad;
 use App\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -100,6 +102,117 @@ class ReportePasajerosApiController extends Controller
             'error' => false,
             'api_version' => 'v2',
             'despachos' => $filas,
+        ], 200);
+    }
+
+    /**
+     * Pasajeros en vivo de la app (filtros Hoy / Ayer / Rango).
+     *
+     * - cm: Puntos del contador manual (sensor delantero, final - inicial) con la regla de
+     *   Caja Común, sumados en el rango; solo unidades de cooperativas con "Registrar
+     *   contador manual al crear despachos" (las demás: null).
+     * - Con `incluir_sensores`: diario por sensor (suma de mayor - menor lectura de cada día)
+     *   y total (CA) por sensor, desde las lecturas del equipo. Hoy la app ya los tiene en
+     *   vivo y no los pide.
+     *
+     * Body: usuario_id, unidad_ids[], desde (Y-m-d), hasta (Y-m-d), incluir_sensores (bool).
+     */
+    public function contadoresResumen_v2(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'usuario_id' => 'required',
+            'unidad_ids' => 'required|array',
+            'desde' => 'required|date_format:Y-m-d',
+            'hasta' => 'required|date_format:Y-m-d',
+        ], [
+            'usuario_id.required' => 'El identificador del usuario es obligatorio.',
+            'unidad_ids.required' => 'Las unidades son obligatorias.',
+            'unidad_ids.array' => 'Las unidades deben enviarse como lista.',
+            'desde.required' => 'La fecha de inicio es obligatoria.',
+            'desde.date_format' => 'La fecha de inicio debe tener el formato AAAA-MM-DD.',
+            'hasta.required' => 'La fecha de fin es obligatoria.',
+            'hasta.date_format' => 'La fecha de fin debe tener el formato AAAA-MM-DD.',
+        ]);
+        if ($validator->fails()) {
+            return response()->json([
+                'error' => true,
+                'api_version' => 'v2',
+                'messages' => $validator->errors(),
+            ], 422);
+        }
+
+        $user = User::find(trim($request->input('usuario_id')));
+        if (!$user) {
+            return response()->json(['error' => true, 'api_version' => 'v2', 'message' => 'Usuario no encontrado.'], 404);
+        }
+        if ($user->estado !== 'A') {
+            return response()->json(['error' => true, 'api_version' => 'v2', 'message' => 'Usuario inactivo.'], 403);
+        }
+
+        $desde = $request->input('desde');
+        $hasta = $request->input('hasta');
+        if ($hasta < $desde) {
+            list($desde, $hasta) = [$hasta, $desde];
+        }
+        // Mismo máximo que el reporte de pasajeros de la app.
+        $maxHasta = Carbon::parse($desde, 'UTC')->addDays(30)->format('Y-m-d');
+        if ($hasta > $maxHasta) {
+            $hasta = $maxHasta;
+        }
+
+        $pedidas = array_values(array_unique(array_filter(
+            array_map('trim', array_map('strval', $request->input('unidad_ids'))), 'strlen')));
+        $pedidas = array_slice($pedidas, 0, self::MAX_UNIDADES);
+
+        $tipo = $user->tipo_usuario->valor;
+        if ($tipo == '1') {
+            $permitidas = $pedidas;
+        } elseif ($tipo == '4') {
+            $pertenecientes = is_array($user->unidades_pertenecientes) ? array_map('strval', $user->unidades_pertenecientes) : [];
+            $permitidas = array_values(array_intersect($pedidas, $pertenecientes));
+        } else {
+            return response()->json(['error' => true, 'api_version' => 'v2', 'message' => 'Tipo de usuario no permitido para este recurso.'], 403);
+        }
+
+        set_time_limit(0);
+
+        $unidades = empty($permitidas)
+            ? collect()
+            : Unidad::with('cooperativa')->where('estado', 'A')->whereIn('_id', $permitidas)->get(['_id', 'cooperativa_id']);
+        $ids = [];
+        $conManual = [];
+        foreach ($unidades as $unidad) {
+            $uid = (string) $unidad->_id;
+            $ids[] = $uid;
+            if ($unidad->cooperativa && $unidad->cooperativa->contador_manual === true) {
+                $conManual[] = $uid;
+            }
+        }
+
+        $servicio = app(CajaComunService::class);
+        $cm = $servicio->puntosManualesRango($conManual, $desde, $hasta);
+        $sensores = $request->input('incluir_sensores') ? $servicio->lecturasSensoresRango($ids, $desde, $hasta) : [];
+
+        $filas = [];
+        foreach ($ids as $uid) {
+            $fila = [
+                'unidad_id' => $uid,
+                'contador_manual' => in_array($uid, $conManual, true),
+                'cm' => array_key_exists($uid, $cm) ? $cm[$uid] : null,
+            ];
+            if (isset($sensores[$uid])) {
+                $fila['diario'] = $sensores[$uid]['diario'];
+                $fila['total'] = $sensores[$uid]['total'];
+            }
+            $filas[] = $fila;
+        }
+
+        return response()->json([
+            'error' => false,
+            'api_version' => 'v2',
+            'desde' => $desde,
+            'hasta' => $hasta,
+            'unidades' => $filas,
         ], 200);
     }
 }

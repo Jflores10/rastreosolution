@@ -48,6 +48,7 @@ Route::group(['prefix' => 'v2'], function () {
 		Route::post('cooperativas/getcoordenadas', 'CooperativaApiController@getCoordenadas_v2');
 		Route::post('despachos/socios', 'DespachoApiController@getDespachosSocios_v2');
 		Route::post('reportes/pasajeros', 'ReportePasajerosApiController@despachos_v2');
+		Route::post('contadores/resumen', 'ReportePasajerosApiController@contadoresResumen_v2');
 		Route::post('despachos/punto', 'DespachoApiController@getPuntoControl_v2');
 		Route::post('puntos-control/buscar', 'PuntoControlApiController@search');
 		Route::post('puntos-control/buscar-json', 'PuntoControlApiController@searchJson');

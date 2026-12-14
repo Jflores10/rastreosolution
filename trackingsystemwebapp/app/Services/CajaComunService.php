@@ -184,6 +184,109 @@ class CajaComunService
         return $resumen;
     }
 
+    /**
+     * CM (contador manual, sensor delantero): suma de los Puntos (final - inicial) de cada día
+     * del rango, con la misma regla que generar(). null si ningún día tiene puntos.
+     *
+     * @param array $ids unidad ids (string)
+     * @return array [unidad_id => int|null]
+     */
+    public function puntosManualesRango(array $ids, $desde, $hasta)
+    {
+        $ids = array_map('strval', $ids);
+        $resultado = array_fill_keys($ids, null);
+        if (empty($ids))
+            return $resultado;
+
+        $porDia = $this->despachosPorDia($ids, $desde, $hasta);
+        $siguientes = $this->primerManualDespues($ids, $hasta);
+        krsort($porDia);
+        foreach ($porDia as $dia => $porUnidad) {
+            foreach ($porUnidad as $uid => $despachos) {
+                $manuales = [];
+                foreach ($despachos as $despacho)
+                    if ($despacho->contador_manual !== null)
+                        $manuales[] = (int) $despacho->contador_manual;
+                $inicial = count($manuales) ? $manuales[0] : null;
+                if ($inicial === null)
+                    continue;
+                $final = null;
+                if (isset($siguientes[$uid]))
+                    $final = $siguientes[$uid];
+                elseif (count($manuales) > 1)
+                    $final = end($manuales);
+                $siguientes[$uid] = $inicial;
+                if ($final !== null && array_key_exists($uid, $resultado))
+                    $resultado[$uid] = ($resultado[$uid] === null ? 0 : $resultado[$uid]) + ($final - $inicial);
+            }
+        }
+        return $resultado;
+    }
+
+    /**
+     * Pasajeros por sensor de días ya registrados, desde las lecturas del equipo (recorridos
+     * GTDAT, donde el parseador guarda GTDAT y GTDTT): por cada día, mayor - menor lectura (>0)
+     * del sensor; el diario del rango es la suma de los días. El total (CA) es la mayor lectura
+     * del último día con lecturas. Una agregación por sensor para todas las unidades.
+     *
+     * @param array $ids unidad ids (string)
+     * @return array [unidad_id => ['diario' => [s1, s2, s3], 'total' => [s1, s2, s3]]]
+     */
+    public function lecturasSensoresRango(array $ids, $desde, $hasta)
+    {
+        $resultado = [];
+        $oids = [];
+        foreach ($ids as $id) {
+            $resultado[(string) $id] = ['diario' => [0, 0, 0], 'total' => [0, 0, 0]];
+            try {
+                $oids[] = new ObjectID((string) $id);
+            } catch (\Exception $e) {
+                // id inválido: queda en 0
+            }
+        }
+        if (empty($oids))
+            return $resultado;
+
+        $coleccion = $this->coleccion(new Recorrido);
+        $campos = ['contador_total', 'contador_total_sensor_2', 'contador_total_sensor_3'];
+        foreach ($campos as $i => $campo) {
+            $cursor = $coleccion->aggregate([
+                ['$match' => [
+                    'unidad_id' => ['$in' => $oids],
+                    'fecha_gps' => [
+                        '$gte' => new UTCDateTime($this->msDia($desde) + self::MS_RECORRIDO),
+                        '$lt' => new UTCDateTime($this->msDia($hasta, 1) + self::MS_RECORRIDO),
+                    ],
+                    'tipo' => 'GTDAT',
+                    $campo => ['$gt' => 0],
+                ]],
+                ['$group' => [
+                    '_id' => [
+                        'u' => '$unidad_id',
+                        'd' => ['$dateToString' => ['format' => '%Y-%m-%d',
+                            'date' => ['$subtract' => ['$fecha_gps', self::MS_RECORRIDO]]]],
+                    ],
+                    'min' => ['$min' => '$' . $campo],
+                    'max' => ['$max' => '$' . $campo],
+                ]],
+            ], ['allowDiskUse' => true]);
+
+            $ultimoDia = [];
+            foreach ($cursor as $doc) {
+                $uid = (string) $doc['_id']['u'];
+                $dia = (string) $doc['_id']['d'];
+                if (!isset($resultado[$uid]))
+                    continue;
+                $resultado[$uid]['diario'][$i] += max(0, (int) $doc['max'] - (int) $doc['min']);
+                if (!isset($ultimoDia[$uid]) || $dia > $ultimoDia[$uid]) {
+                    $ultimoDia[$uid] = $dia;
+                    $resultado[$uid]['total'][$i] = (int) $doc['max'];
+                }
+            }
+        }
+        return $resultado;
+    }
+
     /** Grupos activos de la cooperativa en su orden; null si no maneja grupos. */
     private function grupos(Cooperativa $cooperativa)
     {
