@@ -14,7 +14,8 @@ use MongoDB\BSON\UTCDateTime;
 /**
  * Caja común: una fila por unidad y día con todos sus despachos (P o C).
  *
- * - Vueltas: misma regla que el número de vuelta de homev2.
+ * - Vueltas: misma regla que el número de vuelta de homev2; un despacho de media vuelta (solo
+ *   ida o solo retorno, si la cooperativa lo habilita) cuenta 0,5.
  * - Sensor delantero: inicial = primer contador manual del día; final = primer contador manual
  *   del siguiente día que trabajó la unidad. Si aún no lo hay, el último contador manual del
  *   mismo día (cuando se ingresó más de uno).
@@ -101,6 +102,7 @@ class CajaComunService
                         $nombres[] = $conductores[$id];
 
                 $unidad = $porId[$uid];
+                list($vueltas, $mediasIda, $mediasRetorno) = $this->vueltas($despachos);
                 $s2 = $this->lecturasSensor($unidad, $dia, 2);
                 $s3 = $this->lecturasSensor($unidad, $dia, 3);
                 $filasPorDia[$dia][] = [
@@ -108,7 +110,9 @@ class CajaComunService
                     'grupo_id' => (string) $unidad->grupo_id,
                     'unidad' => trim($unidad->descripcion . ' ' . $unidad->placa),
                     'conductor' => implode(' / ', $nombres),
-                    'vueltas' => $this->vueltas($despachos),
+                    'vueltas' => $vueltas,
+                    'medias_ida' => $mediasIda,
+                    'medias_retorno' => $mediasRetorno,
                     'inicial' => $inicial,
                     'final' => $final,
                     'puntos' => $puntos,
@@ -358,7 +362,7 @@ class CajaComunService
             ->where('fecha', '>=', new UTCDateTime($this->msDia($desde)))
             ->where('fecha', '<', new UTCDateTime($this->msDia($hasta, 1)))
             ->whereIn('estado', ['P', 'C'])
-            ->get(['unidad_id', 'conductor_id', 'fecha', 'estado', 'contador_manual'])
+            ->get(['unidad_id', 'conductor_id', 'fecha', 'estado', 'contador_manual', 'media_vuelta', 'media_vuelta_sentido'])
             // Se ordena aquí y no en MongoDB: con rangos largos supera su límite de memoria para ordenar.
             ->sortBy(function ($despacho) { return $despacho->fecha->getTimestamp(); });
 
@@ -370,13 +374,31 @@ class CajaComunService
         return $porDia;
     }
 
-    /** Posición del primer despacho pendiente; sin pendientes, cantidad de despachos (como homev2). */
+    /**
+     * Vueltas hasta el primer despacho pendiente (incluido); sin pendientes, todos (como homev2).
+     * Un despacho de media vuelta cuenta 0,5.
+     *
+     * @return array [vueltas (int o .5), medias vueltas de ida, medias vueltas de retorno]
+     */
     private function vueltas(array $despachos)
     {
-        foreach ($despachos as $i => $despacho)
+        $total = 0;
+        $ida = 0;
+        $retorno = 0;
+        foreach ($despachos as $despacho) {
+            if ($despacho->media_vuelta === true) {
+                $total += 0.5;
+                if ($despacho->media_vuelta_sentido === 'R')
+                    $retorno++;
+                else
+                    $ida++;
+            } else {
+                $total += 1;
+            }
             if ($despacho->estado === 'P')
-                return $i + 1;
-        return count($despachos);
+                break;
+        }
+        return [$total == floor($total) ? (int) $total : $total, $ida, $retorno];
     }
 
     /** [unidad_id => primer contador manual posterior al día $hasta] */

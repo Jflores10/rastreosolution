@@ -6216,7 +6216,8 @@ $("#velocimetro").myfunc({divFact:10});
     // =========================
     // ÍCONO DE MAPA POR TIPO DE UNIDAD (reemplaza al bus en zoom <= 13)
     // =========================
-    var ICONO_UNIDAD_PX = 27;
+    var ICONO_UNIDAD_PX = 34;
+    var ICONO_BUS_PX = 32; // autobu.png mide 24 px; se muestra un poco más grande
     var iconosMapaCache = {};  // icono_mapa_url -> objeto icon de Google Maps | 'cargando' | 'error'
     var iconoBusDefault = null;
 
@@ -6224,8 +6225,8 @@ $("#velocimetro").myfunc({divFact:10});
         if (iconoBusDefault === null) {
             iconoBusDefault = {
                 url: '{{url("/images/autobu.png")}}',
-                scale: 1,
-                labelOrigin: new google.maps.Point(4, 25)
+                scaledSize: new google.maps.Size(ICONO_BUS_PX, ICONO_BUS_PX),
+                labelOrigin: new google.maps.Point(5, ICONO_BUS_PX + 1)
             };
         }
         return iconoBusDefault;

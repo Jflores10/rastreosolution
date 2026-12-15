@@ -259,6 +259,13 @@ Cooperativas
                     </div>
                 </div>
                 <div class="form-group">
+                    <div class="checkbox">
+                        <label>
+                            <input type="checkbox" name="media_vuelta" id="media_vuelta" /> Habilitar media vuelta en despachos (solo ida o solo retorno)
+                        </label>
+                    </div>
+                </div>
+                <div class="form-group">
                     <label class="control-label" for="valor_punto">Valor por punto (Caja Común)</label>
                     <input name="valor_punto" id="valor_punto" class="form-control" type="number" min="0" step="any" value="0.3" />
                     <small class="text-muted">Valor de producción = puntos × este valor. Sin valor = 0.3.</small>

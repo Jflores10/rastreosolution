@@ -124,7 +124,17 @@ Caja Común
                                     <td>{{ date('d/m/Y', strtotime($fila['dia'])) }}</td>
                                     <td>{{ $fila['unidad'] }}</td>
                                     <td>{{ $fila['conductor'] }}</td>
-                                    <td class="text-center">{{ $fila['vueltas'] }}</td>
+                                    <td class="text-center">
+                                        {{ str_replace('.', ',', (string) $fila['vueltas']) }}
+                                        @if($fila['medias_ida'] || $fila['medias_retorno'])
+                                        <br><small class="text-muted" title="Despachos de media vuelta (cuentan 0,5)">
+                                            {{ implode(' · ', array_filter([
+                                                $fila['medias_ida'] ? $fila['medias_ida'] . ' ½ ida' : null,
+                                                $fila['medias_retorno'] ? $fila['medias_retorno'] . ' ½ ret.' : null,
+                                            ])) }}
+                                        </small>
+                                        @endif
+                                    </td>
                                     @foreach(['inicial', 'final', 'puntos', 'valor', 'inicial_2', 'final_2', 'puntos_2', 'inicial_3', 'final_3', 'puntos_3'] as $campo)
                                     <td class="cc-num {{ $fila[$campo] < 0 ? 'cc-neg' : '' }}">{{ $fila[$campo] === null ? '-' : ($campo === 'valor' ? number_format($fila[$campo], 2, '.', '') : $fila[$campo]) }}</td>
                                     @endforeach

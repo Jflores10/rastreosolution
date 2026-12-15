@@ -12,7 +12,7 @@ class Cooperativa extends Moloquent
         'importador_despachos', 'finalizacion_automatica', 'finalizar_despacho_anterior',
         'redondear_tiempos_atraso', 'tolerancia_buffer_minutos','pto_bloques','dia_inicial','hora_sync','distancia_haversine','trafico',
         'direcciones_tiempo_real', 'despacho_whatsapp', 'formatos_ticket', 'formato_whatsapp',
-        'maneja_grupos', 'ocultar_contador_diario', 'contador_manual', 'valor_punto'
+        'maneja_grupos', 'ocultar_contador_diario', 'contador_manual', 'valor_punto', 'media_vuelta'
     ];
 
     // Caja común: valor de cada punto (pasajero) cuando la cooperativa no lo tiene configurado.

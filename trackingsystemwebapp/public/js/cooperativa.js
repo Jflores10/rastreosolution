@@ -23,6 +23,7 @@ function editarCooperativa(url)
     let maneja_grupos = document.getElementById('maneja_grupos');
     let ocultar_contador_diario = document.getElementById('ocultar_contador_diario');
     let contador_manual = document.getElementById('contador_manual');
+    let media_vuelta = document.getElementById('media_vuelta');
     let despacho_whatsapp = document.getElementById('despacho_whatsapp');
     let dia_inicial = document.getElementById('dia_inicial');
     let hora_sync = document.getElementById('hora_sync');
@@ -49,6 +50,7 @@ function editarCooperativa(url)
         maneja_grupos.checked = data.maneja_grupos??false;
         ocultar_contador_diario.checked = data.ocultar_contador_diario??false;
         contador_manual.checked = data.contador_manual??false;
+        media_vuelta.checked = data.media_vuelta??false;
         document.getElementById('valor_punto').value = data.valor_punto??0.3;
         despacho_whatsapp.checked = data.despacho_whatsapp??false;
         setFormatosTicket(data.formatos_ticket);
@@ -90,6 +92,7 @@ function crearCooperativa(url)
     let maneja_grupos = document.getElementById('maneja_grupos');
     let ocultar_contador_diario = document.getElementById('ocultar_contador_diario');
     let contador_manual = document.getElementById('contador_manual');
+    let media_vuelta = document.getElementById('media_vuelta');
     let despacho_whatsapp = document.getElementById('despacho_whatsapp');
 
 
@@ -123,6 +126,7 @@ function crearCooperativa(url)
         maneja_grupos: maneja_grupos.checked,
         ocultar_contador_diario: ocultar_contador_diario.checked,
         contador_manual: contador_manual.checked,
+        media_vuelta: media_vuelta.checked,
         valor_punto: document.getElementById('valor_punto').value,
         despacho_whatsapp: despacho_whatsapp.checked,
         formatos_ticket: getFormatosTicket(),
@@ -170,6 +174,7 @@ function actualizarCooperativa(url)
     let maneja_grupos = document.getElementById('maneja_grupos');
     let ocultar_contador_diario = document.getElementById('ocultar_contador_diario');
     let contador_manual = document.getElementById('contador_manual');
+    let media_vuelta = document.getElementById('media_vuelta');
     let despacho_whatsapp = document.getElementById('despacho_whatsapp');
 
     let dia_inicial = document.getElementById('dia_inicial');
@@ -201,6 +206,7 @@ function actualizarCooperativa(url)
         maneja_grupos: maneja_grupos.checked,
         ocultar_contador_diario: ocultar_contador_diario.checked,
         contador_manual: contador_manual.checked,
+        media_vuelta: media_vuelta.checked,
         valor_punto: document.getElementById('valor_punto').value,
         despacho_whatsapp: despacho_whatsapp.checked,
         formatos_ticket: getFormatosTicket(),
@@ -354,6 +360,7 @@ function cleanForm() {
     document.getElementById('maneja_grupos').checked = false;
     document.getElementById('ocultar_contador_diario').checked = false;
     document.getElementById('contador_manual').checked = false;
+    document.getElementById('media_vuelta').checked = false;
     document.getElementById('valor_punto').value = '0.3';
     document.getElementById('despacho_whatsapp').checked = false;
     setFormatosTicket([1]);

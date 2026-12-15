@@ -2768,10 +2768,13 @@ class DespachoController extends Controller
             'conductor' => 'required|exists:conductors,_id',
             'ruta' => 'required|exists:rutas,_id',
             'fecha' => 'required|date',
-            'contador_manual' => 'nullable|integer|min:0'
+            'contador_manual' => 'nullable|integer|min:0',
+            'media_vuelta_sentido' => 'required_if:media_vuelta,true|nullable|in:I,R'
         ], [
             'contador_manual.integer' => 'El contador manual debe ser un número entero.',
-            'contador_manual.min' => 'El contador manual no puede ser negativo.'
+            'contador_manual.min' => 'El contador manual no puede ser negativo.',
+            'media_vuelta_sentido.required_if' => 'Seleccione si la media vuelta es de Ida o de Retorno.',
+            'media_vuelta_sentido.in' => 'La media vuelta debe ser de Ida o de Retorno.'
         ]);
         if ($validator->fails())
             return response()->json(['error' => true, 'messages' => $validator->errors()]);
@@ -2879,6 +2882,13 @@ class DespachoController extends Controller
             if ($coop != null && $coop->contador_manual === true
                 && isset($data['contador_manual']) && $data['contador_manual'] !== '')
                 $datosDespacho['contador_manual'] = (int) $data['contador_manual'];
+            // Media vuelta (solo ida o solo retorno): solo si la cooperativa tiene "Habilitar media vuelta".
+            if ($coop != null && $coop->media_vuelta === true
+                && isset($data['media_vuelta']) && $data['media_vuelta'] === 'true'
+                && isset($data['media_vuelta_sentido']) && in_array($data['media_vuelta_sentido'], ['I', 'R'], true)) {
+                $datosDespacho['media_vuelta'] = true;
+                $datosDespacho['media_vuelta_sentido'] = $data['media_vuelta_sentido'];
+            }
             $despacho = Despacho::create($datosDespacho);
 
             $unidad->update(['sentido' => "i"]);
