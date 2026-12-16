@@ -508,6 +508,26 @@
         .jsPanel .jsPanel-content{
             font-size: 15px;
 }
+        /* ===== Panel de notificaciones (estilo chat) ===== */
+        #notificaciones { list-style: none; margin: 0; padding: 0; }
+        #notificaciones .notif-item {
+            display: flex; gap: 8px; align-items: flex-start;
+            padding: 7px 8px; margin-bottom: 6px;
+            background: #fff; border: 1px solid #e5e5e5; border-left: 4px solid #ccc; border-radius: 6px;
+            font-size: 13px; transition: background-color .6s;
+        }
+        #notificaciones .notif-item.notif-nueva { background: #fff8e1; }
+        #notificaciones .notif-item.notif-panico { background: #fdecea; border-left-color: #d9534f; }
+        #notificaciones .notif-icono {
+            width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%;
+            background: #f3f3f3; display: flex; align-items: center; justify-content: center; font-size: 15px;
+        }
+        #notificaciones .notif-cuerpo { flex: 1; min-width: 0; }
+        #notificaciones .notif-cab { display: flex; justify-content: space-between; gap: 6px; }
+        #notificaciones .notif-unidad { font-weight: bold; }
+        #notificaciones .notif-hora { color: #888; font-size: 11px; white-space: nowrap; cursor: default; }
+        #notificaciones .notif-msg { word-wrap: break-word; color: #333; }
+        #notificaciones-vacio { color: #999; text-align: center; padding: 20px 0; font-size: 13px; }
 
 </style>
 <style>
@@ -3616,7 +3636,7 @@ function iniciarVerificadorNoEnviaTrama() {
         headerTitle : 'NOTIFICACIONES',
         position : 'right-bottom 0 15 right',
         contentSize : '450 450',
-        content : '<div class="container-fluid"><div class="row"><div class="col-sm-12"><div class="form-group"><div class="checkbox"><label for="uSeleccionar"><input onchange="seleccionarTodos(this.checked);" type="checkbox" id="uSeleccionar"/> <span>Todas las unidades</span></label></div><select class="form-control" id="uNotificaciones" data-placeholder="Seleccione una o varias unidades..." multiple></select></div></div><div class="col-sm-12"><ul class="list-group" id="notificaciones"></ul></div></div></div>',
+        content : '<div class="container-fluid"><div class="row"><div class="col-sm-12"><div class="form-group"><div class="checkbox"><label for="uSeleccionar"><input onchange="seleccionarTodos(this.checked);" type="checkbox" id="uSeleccionar"/> <span>Todas las unidades</span></label></div><select class="form-control" id="uNotificaciones" data-placeholder="Seleccione una o varias unidades..." multiple></select></div></div><div class="col-sm-12"><div id="notificaciones-vacio">Sin notificaciones</div><ul id="notificaciones"></ul></div></div></div>',
         closeOnEscape : false,
         headerControls : {
             close : 'remove',
@@ -3631,35 +3651,24 @@ function iniciarVerificadorNoEnviaTrama() {
         panelAbierto = true;
         nuevasNotificaciones=0;
         panelNotificaciones.setHeaderTitle('NOTIFICACIONES');
+        // Los avisos no leídos quedan resaltados unos segundos para que se identifiquen
+        setTimeout(function () { $('#notificaciones .notif-nueva').removeClass('notif-nueva'); }, 5000);
     });
 
     $('#uNotificaciones').chosen({
         width : '100%'
-    }).change(function () {
-        let ids = $(this).val();
-        let notificaciones = $('#notificaciones');
-        if (ids !== null) {
-            notificaciones.children().each(function (index, element) {
-                $(element).hide();
-            });
-            if (ids.length > 0) {
-                for (let i = 0; i < ids.length; i++) {
-                    notificaciones.children().each(function (index, element) {
-                        if (element.id.indexOf(ids[i]) !== -1)
-                            $(element).show();
-                    });
-                }
-            }
-            else 
-                notificaciones.children().each(function (index, element) {
-                    $(element).show();
-                });
-        }
-        else 
-            notificaciones.children().each(function (index, element) {
-                $(element).show();
-            });
-    });
+    }).change(aplicarFiltroNotificaciones);
+
+    // Muestra solo los avisos de las unidades seleccionadas (ninguna seleccionada = todas)
+    function aplicarFiltroNotificaciones() {
+        let ids = $('#uNotificaciones').val() || [];
+        $('#notificaciones > li').each(function () {
+            $(this).toggle(ids.length === 0 || ids.indexOf($(this).attr('data-unidad')) !== -1);
+        });
+        // (no se usa :visible porque con el panel minimizado nada es visible)
+        let mostrados = $('#notificaciones > li').filter(function () { return this.style.display !== 'none'; }).length;
+        $('#notificaciones-vacio').toggle(mostrados === 0);
+    }
 </script>
     <script>
 
@@ -5690,144 +5699,153 @@ $("#velocimetro").myfunc({divFact:10});
 		}
     }
 
+    // ===================== NOTIFICACIONES =====================
+    var NOTIF_MAX = 200;              // máximo de avisos en el panel (los más viejos se descartan)
+    var notifClaves = {};             // avisos ya procesados (se conservan aunque se recorten de la lista)
+    var notifPrimeraCarga = true;     // los avisos de la primera carga son historial, no "nuevos"
+
+    // Tipos de aviso que llegan en data.notificaciones[i]
+    var NOTIF_TIPOS = [
+        { clave: 'ack', fecha: 'ack_gtdat_fecha', msg: 'ack_gtdat_message', requiere: 'ack_gtdat_trama',
+          icono: function () { return '<i class="fa fa-info-circle" style="color:#31b0d5"></i>'; } },
+        { clave: 'velocidad', fecha: 'alerta_velocidad_fecha', msg: 'alerta_velocidad_message',
+          icono: function () { return '<i class="fa fa-tachometer" style="color:#FF4545"></i>'; } },
+        { clave: 'puerta', fecha: 'alerta_puerta_fecha', msg: 'alerta_puerta_message',
+          icono: function (m) { return '<img src="../images/' + (m == 'PUERTA ABIERTA (DELANTERA)' ? 'opendoor' : 'closedoor') + '.png" height="20" width="20">'; } },
+        { clave: 'puerta_trasera', fecha: 'alerta_puerta_fecha_trasera', msg: 'alerta_puerta_message_trasera',
+          icono: function (m) { return '<img src="../images/' + (m == 'PUERTA ABIERTA (TRASERA)' ? 'opendoor' : 'closedoor') + '.png" height="20" width="20">'; } },
+        { clave: 'desconx', fecha: 'alerta_desconx_fecha', msg: 'alerta_desconx_message',
+          icono: function (m) { return '<i class="fa fa-plug" style="color:' + (String(m).includes('encendid') ? '#28F82B' : '#FF0000') + '"></i>'; } },
+        { clave: 'gtgeo', fecha: 'alerta_gtgeo_fecha', msg: 'alerta_gtgeo_message',
+          icono: function () { return '<i class="fa fa-compass" style="color:#F821D7"></i>'; } },
+        { clave: 'panico_gv300', fecha: 'alerta_panico_fecha_message', msg: 'alerta_panico_message', panico: true,
+          icono: function () { return '<i class="fa fa-exclamation-circle" style="color:#ff0000"></i>'; } },
+        { clave: 'cortetubo', fecha: 'alerta_fecha_cortetubo', msg: 'alerta_cortetubo',
+          icono: function () { return '<i class="fa fa-exclamation" style="color:#0000FF"></i>'; } }
+    ];
+
+    function notifEscapar(texto) {
+        return $('<div>').text(texto == null ? '' : String(texto)).html();
+    }
+
+    // El backend envía 'd-m-Y H:i:s' (velocidad, puertas, desconexión, geocerca)
+    // y 'Y-m-d H:i:s' (pánico, corte de tubo). Se interpretan ambos como hora local.
+    function notifParsearFecha(texto) {
+        if (texto == null) return null;
+        let m = String(texto).match(/^(\d{1,4})[-\/](\d{1,2})[-\/](\d{1,4})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/);
+        if (!m) {
+            let d = new Date(texto);
+            return isNaN(d.getTime()) ? null : d;
+        }
+        let anio, mes, dia;
+        if (m[1].length === 4) { anio = +m[1]; mes = +m[2]; dia = +m[3]; }
+        else { dia = +m[1]; mes = +m[2]; anio = +m[3]; }
+        return new Date(anio, mes - 1, dia, +m[4], +m[5], +(m[6] || 0));
+    }
+
+    function notifDosDigitos(n) { return (n < 10 ? '0' : '') + n; }
+
+    function notifFormatearFecha(d) {
+        return notifDosDigitos(d.getDate()) + '/' + notifDosDigitos(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' +
+            notifDosDigitos(d.getHours()) + ':' + notifDosDigitos(d.getMinutes()) + ':' + notifDosDigitos(d.getSeconds());
+    }
+
+    function notifHoraRelativa(d) {
+        let seg = Math.floor((Date.now() - d.getTime()) / 1000);
+        if (seg < 60) return 'hace un momento';
+        if (seg < 3600) return 'hace ' + Math.floor(seg / 60) + ' min';
+        if (seg < 86400) return 'hace ' + Math.floor(seg / 3600) + ' h';
+        return notifDosDigitos(d.getDate()) + '/' + notifDosDigitos(d.getMonth() + 1) + ' ' +
+            notifDosDigitos(d.getHours()) + ':' + notifDosDigitos(d.getMinutes());
+    }
+
+    // Inserta el aviso en su posición por fecha (más reciente arriba)
+    function notifInsertarOrdenado(lista, li, ts) {
+        let siguiente = null;
+        lista.children('li').each(function () {
+            if (+$(this).attr('data-ts') < ts) { siguiente = this; return false; }
+        });
+        if (siguiente) li.insertBefore(siguiente);
+        else lista.append(li);
+    }
+
     function llenarNotificaciones(unidades) {
         let uNotificaciones = $('#uNotificaciones');
         let listaNotificaciones = $('#notificaciones');
         let oldIds = uNotificaciones.val();
         uNotificaciones.empty();
-        let date = null;
-        let id;
-        let exists;
+        let hayNuevas = false;
 
         for (let i = 0; i < unidades.unidades.length; i++)
         {
-            uNotificaciones.append('<option value="' + unidades.unidades[i]._id + '">' + unidades.unidades[i].descripcion + '</option>');
             let unidad = unidades.unidades[i];
-            let notificaciones = unidades.notificaciones[i];
+            uNotificaciones.append($('<option>').val(unidad._id).text(unidad.descripcion));
+            let notificacion = unidades.notificaciones ? unidades.notificaciones[i] : null;
+            if (notificacion == null) continue;
 
-            if (notificaciones != null) {
-                let notificacion = notificaciones;
-                if(notificacion.ack_gtdat_fecha !== null && notificacion.ack_gtdat_message !== null && notificacion.ack_gtdat_trama !== null && notificacion.ack_gtdat_fecha !== undefined && notificacion.ack_gtdat_message !== undefined && notificacion.ack_gtdat_trama !== undefined)
-                {
-                    date = new Date(notificacion.ack_gtdat_fecha);
-                    id = date.format('YmdHis') + unidad._id + 'ack';
-                    exists = document.getElementById(id);
-                    if (exists === null)
-                    {
-                        listaNotificaciones.prepend('<li id="' + id + '" class="list-group-item"><strong>' + unidad.descripcion + ':</strong> ' + notificacion.ack_gtdat_message + ' <i>' + notificacion.ack_gtdat_fecha + '</i></li>');
-                        nuevasNotificaciones++;
-                    }
+            NOTIF_TIPOS.forEach(function (tipo) {
+                let fechaTexto = notificacion[tipo.fecha];
+                let mensaje = notificacion[tipo.msg];
+                if (fechaTexto == null || mensaje == null) return;
+                if (tipo.requiere && notificacion[tipo.requiere] == null) return;
+
+                let clave = fechaTexto + '|' + unidad._id + '|' + tipo.clave;
+                if (notifClaves[clave]) return;
+                notifClaves[clave] = true;
+
+                let fecha = notifParsearFecha(fechaTexto);
+                let ts = fecha ? fecha.getTime() : 0;
+
+                // Pánico reciente (últimos 15 min): alerta emergente, como antes
+                if (tipo.panico && fecha && fecha.getTime() + 15 * 60000 >= Date.now())
+                    alert('ALERTA ' + unidad.descripcion + ' BOTÓN PÁNICO ' + fechaTexto + ' ' + mensaje);
+
+                let li = $('<li class="notif-item"></li>')
+                    .attr('data-unidad', unidad._id)
+                    .attr('data-ts', ts)
+                    .toggleClass('notif-panico', !!tipo.panico)
+                    .html(
+                        '<div class="notif-icono">' + tipo.icono(mensaje) + '</div>' +
+                        '<div class="notif-cuerpo">' +
+                            '<div class="notif-cab">' +
+                                '<span class="notif-unidad">' + notifEscapar(unidad.descripcion) + '</span>' +
+                                '<span class="notif-hora" title="' + notifEscapar(fecha ? notifFormatearFecha(fecha) : fechaTexto) + '">' +
+                                    notifEscapar(fecha ? notifHoraRelativa(fecha) : fechaTexto) + '</span>' +
+                            '</div>' +
+                            '<div class="notif-msg">' + notifEscapar(mensaje) + '</div>' +
+                        '</div>'
+                    );
+
+                if (!notifPrimeraCarga) {
+                    li.addClass('notif-nueva');
+                    hayNuevas = true;
+                    if (!panelAbierto) nuevasNotificaciones++;
+                    else setTimeout(function () { li.removeClass('notif-nueva'); }, 8000);
                 }
-                if(notificacion.alerta_velocidad_fecha !== null && notificacion.alerta_velocidad_message !== null && notificacion.alerta_velocidad_fecha !== undefined && notificacion.alerta_velocidad_message !== undefined)
-                {
-                    id = notificacion.alerta_velocidad_fecha + unidad._id + 'velocidad';
-                    exists = document.getElementById(id);
-                    if (exists === null)
-                    {
-                        listaNotificaciones.prepend('<li id="' + id + '" class="list-group-item"><i class="fa fa-tachometer" style="color:#FF4545"></i>&nbsp&nbsp<strong>' + unidad.descripcion + ':</strong> ' + notificacion.alerta_velocidad_message + ' <i>' + notificacion.alerta_velocidad_fecha + '</i></li>');
-                        nuevasNotificaciones++;
-                    }
-                }
-                if(notificacion.alerta_puerta_fecha !== null && notificacion.alerta_puerta_message !== null && notificacion.alerta_puerta_fecha !== undefined && notificacion.alerta_puerta_message !== undefined)
-                {
-                    id = notificacion.alerta_puerta_fecha+ unidad._id + 'puerta';
-                    exists = document.getElementById(id);
-                    if (exists === null)
-                    {
-                        if(notificacion.alerta_puerta_message =='PUERTA ABIERTA (DELANTERA)')
-                            listaNotificaciones.prepend('<li id="' + id + '" class="list-group-item"><img src="../images/opendoor.png" height="20" width="20">&nbsp&nbsp<strong>' + unidad.descripcion + ':</strong> ' + notificacion.alerta_puerta_message + ' <i>' + notificacion.alerta_puerta_fecha + '</i></li>');
-                        else
-                            listaNotificaciones.prepend('<li id="' + id + '" class="list-group-item"><img src="../images/closedoor.png" height="20" width="20">&nbsp&nbsp<strong>' + unidad.descripcion + ':</strong> ' + notificacion.alerta_puerta_message + ' <i>' + notificacion.alerta_puerta_fecha + '</i></li>');
-                        nuevasNotificaciones++;
-                    }
-                }
-                if(notificacion.alerta_puerta_fecha_trasera !== null && notificacion.alerta_puerta_message_trasera !== null && notificacion.alerta_puerta_fecha_trasera !== undefined && notificacion.alerta_puerta_message_trasera !== undefined)
-                {
-                    id = notificacion.alerta_puerta_fecha_trasera+ unidad._id + 'puerta';
-                    exists = document.getElementById(id);
-                    if (exists === null)
-                    {
-                        if(notificacion.alerta_puerta_message_trasera =='PUERTA ABIERTA (TRASERA)')
-                            listaNotificaciones.prepend('<li id="' + id + '" class="list-group-item"><img src="../images/opendoor.png" height="20" width="20">&nbsp&nbsp<strong>' + unidad.descripcion + ':</strong> ' + notificacion.alerta_puerta_message_trasera + ' <i>' + notificacion.alerta_puerta_fecha_trasera + '</i></li>');
-                        else
-                            listaNotificaciones.prepend('<li id="' + id + '" class="list-group-item"><img src="../images/closedoor.png" height="20" width="20">&nbsp&nbsp<strong>' + unidad.descripcion + ':</strong> ' + notificacion.alerta_puerta_message_trasera + ' <i>' + notificacion.alerta_puerta_fecha_trasera + '</i></li>');
-                        nuevasNotificaciones++;
-                    }
-                }
-                if(notificacion.alerta_desconx_fecha !== null && notificacion.alerta_desconx_message !== null && notificacion.alerta_desconx_fecha !== undefined && notificacion.alerta_desconx_message !== undefined)
-                {
-                    id = notificacion.alerta_desconx_fecha + unidad._id + 'desconx';
-                    exists = document.getElementById(id);
-                    if (exists === null)
-                    {
-                        if(notificacion.alerta_desconx_message.includes('encendid'))
-                            listaNotificaciones.prepend('<li id="' + id + '" class="list-group-item"><i class="fa fa-plug" style="color:#28F82B"></i>&nbsp&nbsp<strong>' + unidad.descripcion + ':</strong> ' + notificacion.alerta_desconx_message + ' <i>' + notificacion.alerta_desconx_fecha + '</i></li>');
-                        else
-                            listaNotificaciones.prepend('<li id="' + id + '" class="list-group-item"><i class="fa fa-plug" style="color:#FF0000"></i>&nbsp&nbsp<strong>' + unidad.descripcion + ':</strong> ' + notificacion.alerta_desconx_message + ' <i>' + notificacion.alerta_desconx_fecha + '</i></li>');
-                        nuevasNotificaciones++;
-                    }
-                }
-                if(notificacion.alerta_gtgeo_fecha !== null && notificacion.alerta_gtgeo_message !== null && notificacion.alerta_gtgeo_fecha !== undefined && notificacion.alerta_gtgeo_message !== undefined)
-                {
-                    id = notificacion.alerta_gtgeo_fecha + unidad._id + 'gtgeo';
-                    exists = document.getElementById(id);
-                    if (exists === null)
-                    {
-                        listaNotificaciones.prepend('<li id="' + id + '" class="list-group-item"><i class="fa fa-compass" style="color:#F821D7"></i>&nbsp&nbsp<strong>' + unidad.descripcion + ':</strong> ' + notificacion.alerta_gtgeo_message + ' <i>' + notificacion.alerta_gtgeo_fecha + '</i></li>');
-                        nuevasNotificaciones++;
-                    }
-                }
-                if(notificacion.alerta_panico_message !== null && notificacion.alerta_panico_fecha_message !== null &&
-                notificacion.alerta_panico_message !== undefined && notificacion.alerta_panico_fecha_message !== undefined)
-                {
-                    id = notificacion.alerta_panico_fecha_message + unidad._id + 'panico_gv300';
-                    exists = document.getElementById(id);
-                    if (exists === null)
-                    {
-                        var fecha=new Date(notificacion.alerta_panico_fecha_message);
-                        fecha.setMinutes( fecha.getMinutes() + 15 );
-                        var hoy=new Date();
-                        // console.log(notificacion.alerta_panico_fecha_message);
-                        // console.log(fecha);
-                        // console.log(hoy);
-                        if(fecha>=hoy)
-                            alert('ALERTA '+unidad.descripcion +' BOTÓN PÁNICO '+ notificacion.alerta_panico_fecha_message+' '+notificacion.alerta_panico_message);
-                        
-                        listaNotificaciones.prepend('<li id="' + id + '" class="list-group-item"><i class="fa fa-exclamation-circle" style="color:#ff0000"></i>&nbsp&nbsp<strong>' + unidad.descripcion + ':</strong> ' + notificacion.alerta_panico_message + ' <i>' + notificacion.alerta_panico_fecha_message + '</i>'+
-                        '</li>');
-                        nuevasNotificaciones++;
-                    }
-                }
-                if(notificacion.alerta_cortetubo !== null && notificacion.alerta_fecha_cortetubo !== null &&
-                notificacion.alerta_cortetubo !== undefined && notificacion.alerta_fecha_cortetubo !== undefined)
-                {
-                    id = notificacion.alerta_fecha_cortetubo + unidad._id + 'cortetubo';
-                    exists = document.getElementById(id);
-                    if (exists === null)
-                    {
-                        // var fecha=new Date(notificacion.alerta_fecha_cortetubo);
-                        // fecha.setMinutes( fecha.getMinutes() + 15 );
-                        // var hoy=new Date();
-                        // // console.log(notificacion.alerta_panico_fecha_message);
-                        // // console.log(fecha);
-                        // // console.log(hoy);
-                        // if(fecha>=hoy)
-                        //     alert('ALERTA '+unidad.descripcion +' BOTÓN PÁNICO '+ notificacion.alerta_panico_fecha_message+' '+notificacion.alerta_panico_message);
-                        
-                        listaNotificaciones.prepend('<li id="' + id + '" class="list-group-item"><i class="fa fa-exclamation" style="color:#0000FF"></i>&nbsp&nbsp<strong>' + unidad.descripcion + ':</strong> ' + notificacion.alerta_cortetubo + ' <i>' + notificacion.alerta_fecha_cortetubo + '</i>'+
-                        '</li>');
-                        nuevasNotificaciones++;
-                    }
-                }
-                if (!panelAbierto)
-                    $('.jsPanel-title').text('NOTIFICACIONES (' + nuevasNotificaciones + ')');
-                
-            }
+                notifInsertarOrdenado(listaNotificaciones, li, ts);
+            });
         }
+
+        // Recortar: se quitan los más antiguos (están al final)
+        listaNotificaciones.children('li').slice(NOTIF_MAX).remove();
+
+        notifPrimeraCarga = false;
+        if (hayNuevas && !panelAbierto)
+            // Se mantiene el selector original, que también alcanza el título de la barra minimizada
+            $('.jsPanel-title').text('NOTIFICACIONES (' + nuevasNotificaciones + ')');
+
         uNotificaciones.val(oldIds);
         uNotificaciones.trigger('chosen:updated');
-        uNotificaciones.trigger('change');
-    } 
+        uNotificaciones.trigger('change'); // aplica el filtro por unidad y el estado "Sin notificaciones"
+    }
+
+    // Mantener actualizadas las horas relativas ("hace 5 min")
+    setInterval(function () {
+        $('#notificaciones .notif-item').each(function () {
+            let ts = +$(this).attr('data-ts');
+            if (ts) $(this).find('.notif-hora').text(notifHoraRelativa(new Date(ts)));
+        });
+    }, 60000);
 
     function appendUnidades(data)
     {
