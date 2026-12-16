@@ -530,6 +530,8 @@ Puntos de control
   var polygon = {}, polyPath = {};
   var drawingManager = {}, overlayCompleteListener = {}, pathSetAt = {}, pathInsertAt = {}, pathRemoveAt = {};
   var mapClickRadio = {};
+  var modoPoligono = {};      // modo actual por bloque (true = polígono, false = radio)
+  var btnBorrarPoligono = {}; // control "Borrar polígono" por bloque
   var guayaquil = {lat: -2.1613905698142006, lng: -79.91300582885742};
 
   // ===== UTIL =====
@@ -548,11 +550,8 @@ Puntos de control
     safeRemoveListener(pathRemoveAt[b]);  pathRemoveAt[b] = null;
   }
   function detachDrawing(b){
+    // overlayCompleteListener ahora guarda el listener de click del modo polígono
     if (overlayCompleteListener[b]) { safeRemoveListener(overlayCompleteListener[b]); overlayCompleteListener[b] = null; }
-    if (drawingManager[b]) {
-      drawingManager[b].setDrawingMode(null);
-      drawingManager[b].setMap(null);
-    }
   }
 
   function clearPolygonPath(b){
@@ -602,6 +601,8 @@ Puntos de control
 
     // ocultar polígono
     if (polygon[b]) { polygon[b].setEditable(false); polygon[b].setMap(null); }
+    if (btnBorrarPoligono[b]) btnBorrarPoligono[b].style.display = 'none';
+    map[b].setOptions({ draggableCursor: null });
 
     // click en mapa → mover centro del radio
     detachRadio(b);
@@ -613,7 +614,10 @@ Puntos de control
     });
   }
 
-  // ===== POLÍGONO (DrawingManager como en Google Maps) =====
+  // ===== POLÍGONO (dibujo manual: la Drawing Library de Google Maps fue retirada) =====
+  // Click en el mapa agrega un vértice (máx. 4). Los vértices se pueden arrastrar;
+  // click derecho sobre un vértice lo elimina.
+  var MAX_VERTICES_POLIGONO = 4;
   function attachPolygon(b){
     // ocultar radio
     detachRadio(b);
@@ -621,55 +625,66 @@ Puntos de control
     circle[b].setMap(null);
     markerRadius[b].setMap(null);
 
-    // quitar listeners de path anteriores
+    // quitar listeners anteriores (evita duplicados si se llama dos veces)
+    detachDrawing(b);
     detachPathListeners(b);
 
     // limpiar polígono previo si existe
     if (polygon[b]) { polygon[b].setEditable(false); polygon[b].setMap(null); polygon[b] = null; polyPath[b] = null; }
 
-    // crear DrawingManager si no existe
-    if (!drawingManager[b]) {
-      drawingManager[b] = new google.maps.drawing.DrawingManager({
-        drawingMode: google.maps.drawing.OverlayType.POLYGON,
-        drawingControl: true,
-        drawingControlOptions: { position: google.maps.ControlPosition.TOP_CENTER, drawingModes: ['polygon'] },
-        polygonOptions: {
-          fillColor: '#FF0000', fillOpacity: 0.35, strokeColor: '#FF0000', strokeWeight: 2,
-          clickable: true, editable: true, zIndex: 10
-        }
-      });
-    }
-    drawingManager[b].setMap(map[b]);
-    drawingManager[b].setDrawingMode(google.maps.drawing.OverlayType.POLYGON);
-
-    // overlay completo (usuario terminó de dibujar: click + doble-click)
-    safeRemoveListener(overlayCompleteListener[b]);
-    overlayCompleteListener[b] = google.maps.event.addListener(drawingManager[b], 'overlaycomplete', function(e){
-      if (e.type !== google.maps.drawing.OverlayType.POLYGON) return;
-
-      // quitar polígono anterior si hubiera
-      if (polygon[b]) { polygon[b].setEditable(false); polygon[b].setMap(null); }
-      polygon[b] = e.overlay;
-      polygon[b].setEditable(true);
-
-      // ya no estamos dibujando, dejamos solo editar
-      drawingManager[b].setDrawingMode(null);
-
-      // path y listeners de edición
-      polyPath[b] = polygon[b].getPath();
-      detachPathListeners(b);
-      pathSetAt[b]    = google.maps.event.addListener(polyPath[b], 'set_at',    function(){ fillPolygonInputs(b); });
-      pathInsertAt[b] = google.maps.event.addListener(polyPath[b], 'insert_at', function(){ fillPolygonInputs(b); });
-      pathRemoveAt[b] = google.maps.event.addListener(polyPath[b], 'remove_at', function(){ fillPolygonInputs(b); });
-
-      // guardar inputs (toma los primeros 4 vértices)
-      fillPolygonInputs(b);
+    polygon[b] = new google.maps.Polygon({
+      map: map[b], paths: [],
+      fillColor: '#FF0000', fillOpacity: 0.35, strokeColor: '#FF0000', strokeWeight: 2,
+      clickable: true, editable: true, zIndex: 10
     });
+    polyPath[b] = polygon[b].getPath();
+
+    pathSetAt[b]    = google.maps.event.addListener(polyPath[b], 'set_at',    function(){ fillPolygonInputs(b); });
+    pathInsertAt[b] = google.maps.event.addListener(polyPath[b], 'insert_at', function(){ fillPolygonInputs(b); });
+    pathRemoveAt[b] = google.maps.event.addListener(polyPath[b], 'remove_at', function(){ fillPolygonInputs(b); });
+
+    // click en mapa → agregar vértice
+    overlayCompleteListener[b] = map[b].addListener('click', function(e){
+      if (polyPath[b] && polyPath[b].getLength() < MAX_VERTICES_POLIGONO) polyPath[b].push(e.latLng);
+    });
+
+    // click derecho sobre un vértice → eliminarlo
+    google.maps.event.addListener(polygon[b], 'rightclick', function(e){
+      if (e.vertex != null) polyPath[b].removeAt(e.vertex);
+    });
+
+    if (btnBorrarPoligono[b]) btnBorrarPoligono[b].style.display = '';
+    map[b].setOptions({ draggableCursor: 'crosshair' });
+
+    fillPolygonInputs(b);
   }
 
+  // Solo cambia de modo si realmente cambió: el evento change de tipo_mar se dispara
+  // varias veces al editar (una por bloque) y re-crear el polígono borraba lo ya cargado.
   function setPolygonMode(b, enabled){
+    if (modoPoligono[b] === enabled) return;
+    modoPoligono[b] = enabled;
     if (enabled) attachPolygon(b);
     else attachRadio(b);
+  }
+
+  // Carga coordenadas existentes en el polígono editable del bloque (usado al editar).
+  // Devuelve false si el bloque no está en modo polígono.
+  function cargarPoligonoEditable(b, coords){
+    if (!modoPoligono[b] || !polyPath[b]) return false;
+    clearPolygonPath(b);
+    coords.slice(0, MAX_VERTICES_POLIGONO).forEach(function(p){ polyPath[b].push(new google.maps.LatLng(p.lat, p.lng)); });
+    return true;
+  }
+
+  // Deja ambos mapas como recién abiertos (modo radio, sin polígono). Usado al limpiar el form.
+  function resetMapasPuntoControl(){
+    ['1','2'].forEach(function(b){
+      if (!map[b]) return;
+      clearPolygonPath(b);
+      modoPoligono[b] = undefined;
+      setPolygonMode(b, false);
+    });
   }
 
   // ===== MAPAS =====
@@ -715,6 +730,18 @@ Puntos de control
     // Polígono (se gestiona al entrar a modo polígono)
     polygon[bloque] = null; polyPath[bloque] = null;
 
+    // Botón "Borrar polígono" (solo visible en modo polígono)
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-default btn-sm';
+    btn.style.margin = '10px';
+    btn.title = 'Click en el mapa: agrega vértice (máx. 4). Arrastrar: mueve. Click derecho en vértice: elimina.';
+    btn.innerHTML = '<i class="fa fa-eraser"></i> Borrar polígono';
+    btn.style.display = 'none';
+    btn.addEventListener('click', function(){ clearPolygonPath(bloque); });
+    map[bloque].controls[google.maps.ControlPosition.TOP_RIGHT].push(btn);
+    btnBorrarPoligono[bloque] = btn;
+
     // Buscar por lugar
     searchBox.addListener('places_changed', function () {
       var places = searchBox.getPlaces(); if (!places || places.length === 0) return;
@@ -727,6 +754,8 @@ Puntos de control
     // Eventos del radio
     google.maps.event.addListener(marker[bloque], 'position_changed', function(){ updateMarkerRadius(bloque); });
     google.maps.event.addListener(markerRadius[bloque], 'position_changed', function(){ update(bloque); });
+    // Si el radio cambia por input o al editar, llevar el control de radio al borde del círculo
+    google.maps.event.addListener(circle[bloque], 'radius_changed', function(){ posicionarControlRadio(bloque); });
 
     // Resize
     google.maps.event.addDomListener(window, "resize", function() {
@@ -741,36 +770,43 @@ Puntos de control
     var latId = (bloque==='1' ? 'latitud' : 'latitud1');
     var lngId = (bloque==='1' ? 'longitud' : 'longitud1');
     var pos = marker[bloque].getPosition();
-    markerRadius[bloque].setPosition(pos);
+    circle[bloque].setCenter(pos);
+    // Antes el control de radio se ponía sobre el centro y el radio quedaba en 0
+    // cada vez que se movía el punto; ahora se conserva el radio actual.
+    posicionarControlRadio(bloque, true);
     var latEl = document.getElementById(latId), lngEl = document.getElementById(lngId);
     if (latEl) latEl.value = pos.lat(); if (lngEl) lngEl.value = pos.lng();
   }
+  // Ubica el control de radio en el borde este del círculo. Sin "forzar", solo lo mueve
+  // si no coincide ya con el radio (evita bucle con update()).
+  function posicionarControlRadio(bloque, forzar){
+    if (!google.maps.geometry || !marker[bloque] || !markerRadius[bloque]) return;
+    var centro = marker[bloque].getPosition();
+    var r = circle[bloque].getRadius() || 0;
+    if (!forzar) {
+      var actual = google.maps.geometry.spherical.computeDistanceBetween(centro, markerRadius[bloque].getPosition());
+      if (Math.abs(actual - r) < 0.5) return;
+    }
+    // El radio ya es correcto: que update() no lo recalcule ni reescriba el input
+    // (si no, al escribir "50" el input pasaba a "49.9999...").
+    ajustandoControlRadio[bloque] = true;
+    markerRadius[bloque].setPosition(r > 0 ? google.maps.geometry.spherical.computeOffset(centro, r, 90) : centro);
+    ajustandoControlRadio[bloque] = false;
+  }
+  var ajustandoControlRadio = {};
   function update(bloque){
-    if (!google.maps.geometry) return;
+    if (!google.maps.geometry || ajustandoControlRadio[bloque]) return;
     var d = google.maps.geometry.spherical.computeDistanceBetween(marker[bloque].getPosition(), markerRadius[bloque].getPosition());
     circle[bloque].setRadius(d);
     var id = (bloque==='1' ? 'radio' : 'radio1'); var el = document.getElementById(id);
     if (el) el.value = d;
   }
 
-  // ===== SWITCH tipo_mar (tu UI) =====
-  $(document).ready(function(){
-    $("input[name='tipo_mar']").on("change", function () {
-      var isPolygon = $(this).val() === "2";
-
-      // tu toggle de UI (mantén si ya lo tienes)
-      $("#div_lan_lon_radio1, #div_lan_lon_radio2").toggle(!isPolygon);
-      $("#contenedor-poligono1, #contenedor-poligono2").toggle(isPolygon);
-
-      setPolygonMode('1', isPolygon);
-      setPolygonMode('2', isPolygon);
-    });
-  });
 </script>
 
 
 
-<script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDfiiN9arSm8MnKyU4ELDSZoj9QV19bMCg&libraries=places,geometry,drawing&callback=initMap" async defer></script>
+<script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDfiiN9arSm8MnKyU4ELDSZoj9QV19bMCg&libraries=places,geometry&callback=initMap" async defer></script>
 
 <script>
   // ===== Resto de utilitarios que ya tenías =====
@@ -828,6 +864,18 @@ Puntos de control
 
   function guardar() {
     var bloques = $('#cooperativa_id').find('option:selected').data('bloques');
+    var conBloques = (bloques === true || bloques === "true" || bloques == 1);
+
+    // Un polígono necesita al menos 3 vértices
+    if ($("input[name='tipo_mar']:checked").val() === "2") {
+      var contar = function(sufijo){
+        var n = 0;
+        for (var i = 1; i <= 4; i++) if ($("#lat"+i+sufijo).val() && $("#lng"+i+sufijo).val()) n++;
+        return n;
+      };
+      if (contar('') < 3) { alert('Bloque 1: el polígono debe tener al menos 3 puntos (click en el mapa para agregarlos).'); return; }
+      if (conBloques && contar('_b2') < 3) { alert('Bloque 2: el polígono debe tener al menos 3 puntos (click en el mapa para agregarlos).'); return; }
+    }
     if (actual_id == null) {
       if (bloques === true || bloques === "true" || bloques == 1) {
         guardarPuntosControl('{{ url('/puntos-de-control-bloques') }}','{{$tipo_usuario_valor}}',id_cooperativa);

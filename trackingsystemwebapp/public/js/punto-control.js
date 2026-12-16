@@ -41,11 +41,6 @@ function editarPuntoControl(url, tipo_usuario_valor, is_bloque=false)
 
 
 function drawPolygonOnMap(bloque, poligono) {
-    // limpiar polígono anterior si existe
-    if (polygon[bloque]) {
-        polygon[bloque].setMap(null);
-    }
-
     // normalizar coordenadas: convertir string → float y quitar inválidas
     var coords = poligono
         .map(function (p) {
@@ -63,17 +58,25 @@ function drawPolygonOnMap(bloque, poligono) {
         return;
     }
 
-    // crear y dibujar polígono
-    polygon[bloque] = new google.maps.Polygon({
-        paths: coords,
-        strokeColor: "#FF0000",
-        strokeOpacity: 0.8,
-        strokeWeight: 2,
-        fillColor: "#FF0000",
-        fillOpacity: 0.35,
-        editable: false,
-        map: map[bloque]
-    });
+    // En modo polígono se cargan los puntos en el polígono editable del mapa, así se
+    // pueden ajustar al editar. Antes se creaba otro polígono no editable encima y los
+    // clicks seguían modificando el polígono oculto (y vaciaban los inputs).
+    var cargado = typeof cargarPoligonoEditable === 'function' && cargarPoligonoEditable(bloque, coords);
+    if (!cargado) {
+        if (polygon[bloque]) {
+            polygon[bloque].setMap(null);
+        }
+        polygon[bloque] = new google.maps.Polygon({
+            paths: coords,
+            strokeColor: "#FF0000",
+            strokeOpacity: 0.8,
+            strokeWeight: 2,
+            fillColor: "#FF0000",
+            fillOpacity: 0.35,
+            editable: false,
+            map: map[bloque]
+        });
+    }
 
     // calcular bounds del polígono
     var bounds = new google.maps.LatLngBounds();
@@ -845,7 +848,12 @@ function limpiarInputsPoligono(bloque) {
 }
 
 function cleanForm2(tipo_usuario_valor, is_bloque=false) {
-    limpiarInputsPoligono();
+    limpiarInputsPoligono(1);
+    limpiarInputsPoligono(2);
+    // Volver a modo Radio y quitar polígonos dibujados (antes quedaba el polígono
+    // del punto editado anteriormente al crear uno nuevo).
+    if (typeof resetMapasPuntoControl === 'function') resetMapasPuntoControl();
+    $("input[name='tipo_mar'][value='1']").prop("checked", true).trigger("change");
     // --- Bloque 1 ---
     document.getElementById('span_descripcion').innerHTML = '<strong></strong>';
     document.getElementById('span_latitud').innerHTML = '<strong></strong>';
