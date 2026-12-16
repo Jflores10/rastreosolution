@@ -632,8 +632,11 @@ Puntos de control
     // limpiar polígono previo si existe
     if (polygon[b]) { polygon[b].setEditable(false); polygon[b].setMap(null); polygon[b] = null; polyPath[b] = null; }
 
+    // Con paths: [] el polígono no tiene ningún trazo y getPath() devuelve undefined,
+    // así que se crea el trazo vacío explícitamente.
+    polyPath[b] = new google.maps.MVCArray();
     polygon[b] = new google.maps.Polygon({
-      map: map[b], paths: [],
+      map: map[b], paths: [polyPath[b]],
       fillColor: '#FF0000', fillOpacity: 0.35, strokeColor: '#FF0000', strokeWeight: 2,
       clickable: true, editable: true, zIndex: 10
     });
