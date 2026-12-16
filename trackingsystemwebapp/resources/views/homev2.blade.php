@@ -498,17 +498,45 @@
       #address:focus {
         border-color: #4d90fe;
       }
-      #jsPanel-replacement-container, .jsPanel-minimized-box, .jsPanel-minimized-container {
-            left : auto;
-            right: 0;
+        /* ===== Campana de notificaciones (barra sobre el mapa) ===== */
+        #btn_notificaciones { position: relative; background: #f39c12; border-color: #e08e0b; color: #fff; }
+        #btn_notificaciones:hover, #btn_notificaciones:focus { background: #e08e0b; border-color: #c87f0a; color: #fff; }
+        #btn_notificaciones .notif-badge {
+            position: absolute; top: -6px; right: -6px; z-index: 3;
+            min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+            background: #d9534f; color: #fff; font-size: 11px; font-weight: bold; line-height: 18px; text-align: center;
+            box-shadow: 0 0 0 2px #fff;
         }
-        .jsPanel .jsPanel-title {
-            font-size: 15px;
+        #btn_notificaciones .notif-badge.notif-badge-alerta { animation: notifParpadeo 1s ease-in-out infinite; }
+        @keyframes notifParpadeo { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(1.25); } }
+
+        /* ===== Panel lateral de notificaciones (se desliza sobre el mapa) ===== */
+        #notif-drawer {
+            position: absolute; top: 0; right: 0; bottom: 0; z-index: 10000;
+            width: 380px; max-width: 100%;
+            display: flex; flex-direction: column;
+            background: #f7f7f7; border-left: 1px solid #ddd; box-shadow: -4px 0 16px rgba(0,0,0,.18);
+            transform: translateX(105%); visibility: hidden;
+            transition: transform .25s ease, visibility 0s linear .25s;
         }
-        .jsPanel .jsPanel-content{
-            font-size: 15px;
-}
-        /* ===== Panel de notificaciones (estilo chat) ===== */
+        #notif-drawer.abierto { transform: translateX(0); visibility: visible; transition: transform .25s ease; }
+        #notif-drawer .notif-drawer-head {
+            display: flex; align-items: center; justify-content: space-between; gap: 6px;
+            padding: 10px 12px; background: #eaf1f8; color: #2a3f54; border-bottom: 1px solid #d5e1ec;
+        }
+        #notif-drawer .notif-drawer-title { font-size: 15px; font-weight: bold; }
+        #notif-drawer .notif-drawer-title .fa-bell { color: #f39c12; }
+        #notif-drawer .notif-drawer-title .notif-sin-leer { font-weight: normal; font-size: 12px; color: #6b7f93; }
+        #notif-drawer .notif-drawer-head .btn-link { color: #3a6ea5; padding: 0 4px; }
+        #notif-drawer .notif-drawer-cerrar {
+            background: none; border: 0; color: #2a3f54; font-size: 22px; line-height: 1; padding: 0 2px; opacity: .6;
+        }
+        #notif-drawer .notif-drawer-cerrar:hover { opacity: 1; }
+        #notif-drawer .notif-drawer-filtro { padding: 8px 12px 0; border-bottom: 1px solid #e3e3e3; background: #fff; }
+        #notif-drawer .notif-drawer-filtro .checkbox { margin-top: 0; }
+        #notif-drawer .notif-drawer-body { flex: 1; overflow-y: auto; padding: 10px; }
+
+        /* ===== Tarjetas de notificación (estilo chat) ===== */
         #notificaciones { list-style: none; margin: 0; padding: 0; }
         #notificaciones .notif-item {
             display: flex; gap: 8px; align-items: flex-start;
@@ -655,6 +683,9 @@ Dashboard
                     <button class="btn btn-info" type="button" onclick="eraseClick();cargarTodasLasUnidades();"><i class="fa fa-spinner"></i></button>
                     <button class="btn btn-info" type="button" onclick="consultarEnLinea();"><i class="fa fa-eye"></i></button>
                     <button class="btn btn-info" type="button" onclick="irEstadisticasContadorDiario();" title="Estadísticas contador diario"><i class="fa fa-bar-chart"></i></button>
+                    <button class="btn btn-info" type="button" id="btn_notificaciones" onclick="toggleNotificaciones();" title="Notificaciones">
+                        <i class="fa fa-bell"></i><span id="notif_badge" class="notif-badge" style="display:none;">0</span>
+                    </button>
                 </div>
               </div>
             </div>
@@ -688,7 +719,32 @@ Dashboard
                 <button type="button" id="zoom_menos" title="Alejar">&minus;</button>
             </div>
 
+            <div id="map-wrap" style="position:relative;">
             <div id="map" style="width:100%; height:calc(100vh - 140px); border:1px solid #ccc; position:relative; z-index:1;"></div>
+
+            <!-- Panel lateral de notificaciones (se abre con la campana) -->
+            <div id="notif-drawer" aria-hidden="true">
+              <div class="notif-drawer-head">
+                <span class="notif-drawer-title"><i class="fa fa-bell"></i> Notificaciones <span class="notif-sin-leer" id="notif_sin_leer"></span></span>
+                <span>
+                  <button type="button" class="btn btn-link btn-xs" onclick="marcarNotificacionesLeidas();" title="Quitar el resaltado de los avisos nuevos">Marcar todo como leído</button>
+                  <button type="button" class="notif-drawer-cerrar" onclick="cerrarNotificaciones();" title="Cerrar (Esc)">&times;</button>
+                </span>
+              </div>
+              <div class="notif-drawer-filtro">
+                <div class="checkbox">
+                  <label for="uSeleccionar"><input onchange="seleccionarTodos(this.checked);" type="checkbox" id="uSeleccionar"/> <span>Todas las unidades</span></label>
+                </div>
+                <div class="form-group">
+                  <select class="form-control" id="uNotificaciones" data-placeholder="Seleccione una o varias unidades..." multiple></select>
+                </div>
+              </div>
+              <div class="notif-drawer-body">
+                <div id="notificaciones-vacio">Sin notificaciones</div>
+                <ul id="notificaciones"></ul>
+              </div>
+            </div>
+            </div><!-- /#map-wrap -->
 
             <!-- OVERLAY -->
             <div id="map-overlay" 
@@ -3631,28 +3687,58 @@ function iniciarVerificadorNoEnviaTrama() {
 
     var nuevasNotificaciones = 0;
     var panelAbierto = false;
-    var panelNotificaciones = jsPanel.create({
-        theme : 'primary',
-        headerTitle : 'NOTIFICACIONES',
-        position : 'right-bottom 0 15 right',
-        contentSize : '450 450',
-        content : '<div class="container-fluid"><div class="row"><div class="col-sm-12"><div class="form-group"><div class="checkbox"><label for="uSeleccionar"><input onchange="seleccionarTodos(this.checked);" type="checkbox" id="uSeleccionar"/> <span>Todas las unidades</span></label></div><select class="form-control" id="uNotificaciones" data-placeholder="Seleccione una o varias unidades..." multiple></select></div></div><div class="col-sm-12"><div id="notificaciones-vacio">Sin notificaciones</div><ul id="notificaciones"></ul></div></div></div>',
-        closeOnEscape : false,
-        headerControls : {
-            close : 'remove',
-            maximize : 'remove'
-        }
-    });
-    panelNotificaciones.minimize();
-    document.addEventListener('jspanelminimized', function (event) {
-        panelAbierto = false;
-    });
-    document.addEventListener('jspanelnormalized', function (event) {
+    var hayPanicoSinVer = false;      // hace parpadear la campana hasta que se abra el panel
+    var timerQuitarResaltado = null;
+
+    // Campana: número de avisos sin ver (oculto si es 0) y parpadeo si hay pánico.
+    // Cabecera del panel: cuántos avisos siguen resaltados como nuevos.
+    function actualizarIndicadoresNotificaciones() {
+        let badge = $('#notif_badge');
+        badge.text(nuevasNotificaciones > 99 ? '99+' : nuevasNotificaciones)
+             .toggle(nuevasNotificaciones > 0)
+             .toggleClass('notif-badge-alerta', hayPanicoSinVer);
+        let resaltados = $('#notificaciones .notif-nueva').length;
+        $('#notif_sin_leer').text(resaltados > 0 ? '(' + resaltados + (resaltados === 1 ? ' nueva)' : ' nuevas)') : '');
+    }
+
+    function abrirNotificaciones() {
         panelAbierto = true;
-        nuevasNotificaciones=0;
-        panelNotificaciones.setHeaderTitle('NOTIFICACIONES');
-        // Los avisos no leídos quedan resaltados unos segundos para que se identifiquen
-        setTimeout(function () { $('#notificaciones .notif-nueva').removeClass('notif-nueva'); }, 5000);
+        nuevasNotificaciones = 0;
+        hayPanicoSinVer = false;
+        $('#notif-drawer').addClass('abierto').attr('aria-hidden', 'false');
+        actualizarIndicadoresNotificaciones();
+        // Los avisos nuevos quedan resaltados unos segundos para que se identifiquen
+        clearTimeout(timerQuitarResaltado);
+        timerQuitarResaltado = setTimeout(marcarNotificacionesLeidas, 5000);
+    }
+
+    function cerrarNotificaciones() {
+        panelAbierto = false;
+        clearTimeout(timerQuitarResaltado);
+        $('#notif-drawer').removeClass('abierto').attr('aria-hidden', 'true');
+    }
+
+    function toggleNotificaciones() {
+        if (panelAbierto) cerrarNotificaciones();
+        else abrirNotificaciones();
+    }
+
+    function marcarNotificacionesLeidas() {
+        $('#notificaciones .notif-nueva').removeClass('notif-nueva');
+        actualizarIndicadoresNotificaciones();
+    }
+
+    // Cerrar con Esc
+    $(document).on('keydown', function (e) {
+        if (panelAbierto && (e.key === 'Escape' || e.keyCode === 27)) cerrarNotificaciones();
+    });
+    // Cerrar con clic fuera del panel. Los clics sobre el mapa no lo cierran,
+    // para poder seguir usando el mapa con el panel abierto.
+    $(document).on('click', function (e) {
+        if (!panelAbierto) return;
+        if ($(e.target).closest('#notif-drawer, #btn_notificaciones, #map, #map-wrap, .modal, .pac-container').length) return;
+        if (!document.body.contains(e.target)) return; // elementos que se quitaron al hacer clic (p. ej. opciones de chosen)
+        cerrarNotificaciones();
     });
 
     $('#uNotificaciones').chosen({
@@ -5819,8 +5905,11 @@ $("#velocimetro").myfunc({divFact:10});
                 if (!notifPrimeraCarga) {
                     li.addClass('notif-nueva');
                     hayNuevas = true;
-                    if (!panelAbierto) nuevasNotificaciones++;
-                    else setTimeout(function () { li.removeClass('notif-nueva'); }, 8000);
+                    if (!panelAbierto) {
+                        nuevasNotificaciones++;
+                        if (tipo.panico) hayPanicoSinVer = true;
+                    }
+                    else setTimeout(function () { li.removeClass('notif-nueva'); actualizarIndicadoresNotificaciones(); }, 8000);
                 }
                 notifInsertarOrdenado(listaNotificaciones, li, ts);
             });
@@ -5830,9 +5919,7 @@ $("#velocimetro").myfunc({divFact:10});
         listaNotificaciones.children('li').slice(NOTIF_MAX).remove();
 
         notifPrimeraCarga = false;
-        if (hayNuevas && !panelAbierto)
-            // Se mantiene el selector original, que también alcanza el título de la barra minimizada
-            $('.jsPanel-title').text('NOTIFICACIONES (' + nuevasNotificaciones + ')');
+        if (hayNuevas) actualizarIndicadoresNotificaciones();
 
         uNotificaciones.val(oldIds);
         uNotificaciones.trigger('chosen:updated');
