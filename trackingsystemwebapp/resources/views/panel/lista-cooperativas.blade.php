@@ -268,7 +268,6 @@ Cooperativas
                 <div class="form-group">
                     <label class="control-label" for="valor_media_vuelta">Valor de media vuelta (Caja Común)</label>
                     <input name="valor_media_vuelta" id="valor_media_vuelta" class="form-control" type="number" min="0.01" max="1" step="any" value="0.5" />
-                    <small class="text-muted">Lo que cuenta cada despacho en una ruta de media vuelta (mayor que 0 y hasta 1). Sin valor = 0.5.</small>
                 </div>
                 <div class="form-group">
                     <label class="control-label" for="pasada_marca">Pasada en que se toma la marca (puntos con Ida / Regreso)</label>
@@ -283,7 +282,6 @@ Cooperativas
                 <div class="form-group">
                     <label class="control-label" for="valor_punto">Valor por punto (Caja Común)</label>
                     <input name="valor_punto" id="valor_punto" class="form-control" type="number" min="0" step="any" value="0.3" />
-                    <small class="text-muted">Valor de producción = puntos × este valor. Sin valor = 0.3.</small>
                 </div>
                 <div class="form-group">
                     <div class="checkbox">

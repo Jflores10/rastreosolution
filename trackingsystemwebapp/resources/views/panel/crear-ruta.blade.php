@@ -179,13 +179,12 @@ Crear ruta
                                     <option value="" disabled selected hidden>Seleccione...</option>
                                 </select>
                             </div>
-                            {{-- Media vuelta: visible si la cooperativa tiene "Habilitar media vuelta" (o si la ruta ya lo es). La ruta cuenta 0,5 vueltas en Caja Común y se enlaza a la ruta completa de la misma cooperativa. --}}
+                            {{-- Media vuelta: visible si la cooperativa tiene "Habilitar media vuelta" (o si la ruta ya lo es). La ruta cuenta como media vuelta en Caja Común y se enlaza a la ruta completa de la misma cooperativa. --}}
                             <div class="form-group text-left" id="div-media_vuelta" style="display:none;">
                                 <div class="checkbox">
                                     <label>
                                         <input type="checkbox" id="media_vuelta" name="media_vuelta" onchange="toggleMediaVuelta();" {{ (isset($ruta) && $ruta->media_vuelta === true) ? 'checked' : '' }} />
                                         <strong><i class="fa fa-adjust"></i> Media vuelta</strong>
-                                        <small class="text-muted" id="texto_valor_media_vuelta">(cuenta como media vuelta en Caja Común)</small>
                                     </label>
                                 </div>
                                 <div id="div-ruta_media_vuelta" style="display:none;">
@@ -1588,8 +1587,6 @@ Crear ruta
                     $select.append(new Option(ruta.text, ruta.id, marcar, marcar));
                 });
                 $select.select2({ width: '100%', placeholder: 'Buscar ruta...', allowClear: true });
-                if (data.valor != null)
-                    $('#texto_valor_media_vuelta').text('(cuenta ' + String(data.valor).replace('.', ',') + ' vueltas en Caja Común)');
                 // Visible si la cooperativa la habilita, o si la ruta ya es media vuelta (para poder quitarla).
                 $div.toggle(data.habilitada === true || esMediaVueltaActual);
                 toggleMediaVuelta();
