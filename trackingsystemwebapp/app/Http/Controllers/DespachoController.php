@@ -605,7 +605,6 @@ class DespachoController extends Controller
         $retornoGPSSentido = FunctionsHelper::tieneSentidoMarca($despacho->puntos_control)
             ? FunctionsHelper::horaRetornoGTGEO($despacho->puntos_control, $despacho->unidad_id, $fini, $ffin)
             : null;
-        $pasadaMarca = FunctionsHelper::pasadaMarcaDespacho($despacho);
         $finiSentido = $fini;
         $posicionPunto = 0;
 
@@ -626,7 +625,8 @@ class DespachoController extends Controller
                     "atraso" => $punto_control["atraso"], "marca" => null, 'contador_marca' => null,
                     'tiempo_atraso' => null, 'tiempo_adelanto' => null, 'intervalo' => null,"calculo"=>$punto_control['calculo'],
                     "redondeo"=>$punto_control['redondeo'],"retorno"=>$punto_control['retorno'],
-                    "sentido_marca"=>isset($punto_control['sentido_marca']) ? $punto_control['sentido_marca'] : ''
+                    "sentido_marca"=>isset($punto_control['sentido_marca']) ? $punto_control['sentido_marca'] : '',
+                    "pasada_marca"=>isset($punto_control['pasada_marca']) ? $punto_control['pasada_marca'] : ''
                 ];
 
                 $puntoControlObj = PuntoControl::find($punto_control['id']);
@@ -652,7 +652,7 @@ class DespachoController extends Controller
                             new UTCDateTime($tiempoEsperado->getTimestamp() * 1000),
                             $ffin,
                             $retornoGPSSentido,
-                            $pasadaMarca
+                            FunctionsHelper::pasadaMarcaPunto($punto_control)
                         );
                         if (isset($puntoControlEsperado)) {
                             $distanciaSentido = abs($puntoControlEsperado->fecha_gps->toDateTime()->getTimestamp() - $tiempoEsperado->getTimestamp()) / 60;
@@ -1270,9 +1270,8 @@ class DespachoController extends Controller
         $ultimaMarcaValida = null;
         $multasPorPunto = []; // NUEVO
 
-        // Check Ida / Regreso de cada punto ('' = proceso normal) y pasada en que se toma la marca
+        // Check Ida / Regreso de cada punto ('' = proceso normal)
         $sentidosMarca = FunctionsHelper::sentidosMarcaPuntos($despacho->puntos_control);
-        $pasadaMarca = FunctionsHelper::pasadaMarcaDespacho($despacho);
 
         foreach ($despacho->puntos_control as $punto_control) {
 
@@ -1316,7 +1315,7 @@ class DespachoController extends Controller
                     $tiempoEsperadoUTC,
                     $ffinGlobal,
                     $retornoGPS_Real,
-                    $pasadaMarca
+                    FunctionsHelper::pasadaMarcaPunto($punto_control)
                 );
             } else {
                 $gps = $this->buscarGPSMasCercanoPunto(
@@ -1672,6 +1671,7 @@ class DespachoController extends Controller
             'redondeo'        => $punto_control['redondeo'] ?? null,
             'retorno'         => $punto_control['retorno'] ?? null,
             'sentido_marca'   => $punto_control['sentido_marca'] ?? '',
+            'pasada_marca'    => $punto_control['pasada_marca'] ?? '',
         ];
     }
 
@@ -1694,6 +1694,7 @@ class DespachoController extends Controller
             'redondeo'        => $punto_control['redondeo'] ?? null,
             'retorno'         => $punto_control['retorno'] ?? null,
             'sentido_marca'   => $punto_control['sentido_marca'] ?? '',
+            'pasada_marca'    => $punto_control['pasada_marca'] ?? '',
         ];
     }
 
@@ -2859,6 +2860,7 @@ class DespachoController extends Controller
                     "redondeo"=>$punto_control["redondeo"],
                     "retorno"=>$punto_control["retorno"],
                     "sentido_marca"=>isset($punto_control["sentido_marca"]) ? $punto_control["sentido_marca"] : '',
+                    "pasada_marca"=>isset($punto_control["pasada_marca"]) ? $punto_control["pasada_marca"] : '',
                 ];
                 array_push($puntos_control, $item);
                 $indice++;

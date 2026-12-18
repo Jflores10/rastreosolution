@@ -2,7 +2,6 @@
 
 namespace App\Helper;
 
-use App\Cooperativa;
 use App\PuntoControl;
 use App\PuntosRecorrido;
 use App\Recorrido;
@@ -264,15 +263,20 @@ class FunctionsHelper
     // puede marcar entrada/salida varias veces seguidas en el borde de la geocerca).
     const PASADA_SEPARACION_SEGUNDOS = 180;
 
+    // Pasada más alta que se puede elegir en el punto (campo "pasada_marca" de la ruta).
+    const PASADA_MARCA_MAXIMA = 10;
+
     /**
-     * Pasada (1ª, 2ª, ...) en que se toma la marca de los puntos con Ida / Regreso, según la
-     * cooperativa de la unidad del despacho. null = la más cercana a la hora esperada.
+     * Pasada (1ª, 2ª, ...) en que se toma la marca de un punto con Ida / Regreso (campo
+     * "pasada_marca" del punto en la ruta). null = la más cercana a la hora esperada.
      */
-    public static function pasadaMarcaDespacho($despacho)
+    public static function pasadaMarcaPunto($punto)
     {
-        $unidad = $despacho->unidad;
-        $cooperativa = $unidad ? $unidad->cooperativa : null;
-        return ($cooperativa instanceof Cooperativa) ? $cooperativa->pasadaMarca() : null;
+        $valor = isset($punto['pasada_marca']) ? trim((string) $punto['pasada_marca']) : '';
+        if ($valor === '' || !ctype_digit($valor))
+            return null;
+        $valor = (int) $valor;
+        return ($valor >= 1 && $valor <= self::PASADA_MARCA_MAXIMA) ? $valor : null;
     }
 
     /**
@@ -302,7 +306,7 @@ class FunctionsHelper
      *
      * - Con hora de retorno: Ida solo acepta registros ANTES del ingreso al punto de retorno,
      *   Regreso solo DESPUÉS. Dentro de ese tramo se toma la pasada $pasada (1ª, 2ª, ... contando
-     *   desde el inicio del tramo; ver cooperativa "pasada_marca") o, si es null, el registro más
+     *   desde el inicio del tramo; campo "pasada_marca" del punto) o, si es null, el registro más
      *   cercano a la hora esperada.
      * - Sin hora de retorno: Ida toma el primer ingreso del despacho y Regreso el último,
      *   siempre que sea distinto del primero (si solo hay un ingreso no se puede saber si fue
@@ -541,6 +545,8 @@ class FunctionsHelper
 
                 // Check Ida / Regreso: si se desmarca en la ruta, también se limpia en el despacho
                 $puntoDespacho['sentido_marca'] = isset($puntoRuta['sentido_marca']) ? $puntoRuta['sentido_marca'] : '';
+                // Pasada en que se toma la marca (vacío = la más cercana a la hora esperada)
+                $puntoDespacho['pasada_marca'] = isset($puntoRuta['pasada_marca']) ? $puntoRuta['pasada_marca'] : '';
             }
         }
 

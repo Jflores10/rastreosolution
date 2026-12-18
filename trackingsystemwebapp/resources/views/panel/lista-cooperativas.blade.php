@@ -270,16 +270,6 @@ Cooperativas
                     <input name="valor_media_vuelta" id="valor_media_vuelta" class="form-control" type="number" min="0.01" max="1" step="any" value="0.5" />
                 </div>
                 <div class="form-group">
-                    <label class="control-label" for="pasada_marca">Pasada en que se toma la marca (puntos con Ida / Regreso)</label>
-                    <select name="pasada_marca" id="pasada_marca" class="form-control">
-                        <option value="">La más cercana a la hora esperada (actual)</option>
-                        @for($pasada = 1; $pasada <= \App\Cooperativa::PASADA_MARCA_MAXIMA; $pasada++)
-                        <option value="{{ $pasada }}">{{ $pasada }}ª pasada</option>
-                        @endfor
-                    </select>
-                    <small class="text-muted">Si la unidad pasa varias veces por el punto en el mismo tramo (p. ej. dos veces de regreso), la marca se toma en esta pasada, contando desde el inicio del tramo.</small>
-                </div>
-                <div class="form-group">
                     <label class="control-label" for="valor_punto">Valor por punto (Caja Común)</label>
                     <input name="valor_punto" id="valor_punto" class="form-control" type="number" min="0" step="any" value="0.3" />
                 </div>

@@ -53,7 +53,6 @@ function editarCooperativa(url)
         media_vuelta.checked = data.media_vuelta??false;
         document.getElementById('valor_punto').value = data.valor_punto??0.3;
         document.getElementById('valor_media_vuelta').value = data.valor_media_vuelta??0.5;
-        document.getElementById('pasada_marca').value = data.pasada_marca ? String(data.pasada_marca) : '';
         despacho_whatsapp.checked = data.despacho_whatsapp??false;
         setFormatosTicket(data.formatos_ticket);
         setFormatoWhatsapp(data.formato_whatsapp);
@@ -131,7 +130,6 @@ function crearCooperativa(url)
         media_vuelta: media_vuelta.checked,
         valor_punto: document.getElementById('valor_punto').value,
         valor_media_vuelta: document.getElementById('valor_media_vuelta').value,
-        pasada_marca: document.getElementById('pasada_marca').value,
         despacho_whatsapp: despacho_whatsapp.checked,
         formatos_ticket: getFormatosTicket(),
         formato_whatsapp: $('#formato_whatsapp').val(),
@@ -213,7 +211,6 @@ function actualizarCooperativa(url)
         media_vuelta: media_vuelta.checked,
         valor_punto: document.getElementById('valor_punto').value,
         valor_media_vuelta: document.getElementById('valor_media_vuelta').value,
-        pasada_marca: document.getElementById('pasada_marca').value,
         despacho_whatsapp: despacho_whatsapp.checked,
         formatos_ticket: getFormatosTicket(),
         formato_whatsapp: $('#formato_whatsapp').val(),
@@ -369,7 +366,6 @@ function cleanForm() {
     document.getElementById('media_vuelta').checked = false;
     document.getElementById('valor_punto').value = '0.3';
     document.getElementById('valor_media_vuelta').value = '0.5';
-    document.getElementById('pasada_marca').value = '';
     document.getElementById('despacho_whatsapp').checked = false;
     setFormatosTicket([1]);
     setFormatoWhatsapp(1);
