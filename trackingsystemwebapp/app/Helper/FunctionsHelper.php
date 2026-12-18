@@ -2,6 +2,7 @@
 
 namespace App\Helper;
 
+use App\Cooperativa;
 use App\PuntoControl;
 use App\PuntosRecorrido;
 use App\Recorrido;
@@ -259,16 +260,55 @@ class FunctionsHelper
         return new UTCDateTime($gps->fecha_gps->toDateTime()->getTimestamp() * 1000);
     }
 
+    // Registros GTGEO del mismo punto separados por menos de esto son la misma pasada (el GPS
+    // puede marcar entrada/salida varias veces seguidas en el borde de la geocerca).
+    const PASADA_SEPARACION_SEGUNDOS = 180;
+
+    /**
+     * Pasada (1ª, 2ª, ...) en que se toma la marca de los puntos con Ida / Regreso, según la
+     * cooperativa de la unidad del despacho. null = la más cercana a la hora esperada.
+     */
+    public static function pasadaMarcaDespacho($despacho)
+    {
+        $unidad = $despacho->unidad;
+        $cooperativa = $unidad ? $unidad->cooperativa : null;
+        return ($cooperativa instanceof Cooperativa) ? $cooperativa->pasadaMarca() : null;
+    }
+
+    /**
+     * Primer registro de la pasada número $pasada (1 = primera) dentro de la consulta, en orden
+     * de fecha. Registros a menos de PASADA_SEPARACION_SEGUNDOS del anterior son la misma pasada.
+     * null si la unidad no pasó tantas veces.
+     */
+    private static function gtgeoPasada($query, $pasada)
+    {
+        $registros = (clone $query)->orderBy('fecha_gps', 'asc')->limit(500)->get();
+        $numero = 0;
+        $anterior = null;
+        foreach ($registros as $registro) {
+            $t = $registro->fecha_gps->toDateTime()->getTimestamp();
+            if ($anterior === null || $t - $anterior > self::PASADA_SEPARACION_SEGUNDOS) {
+                $numero++;
+                if ($numero === (int) $pasada)
+                    return $registro;
+            }
+            $anterior = $t;
+        }
+        return null;
+    }
+
     /**
      * Busca el registro GTGEO de un punto con check Ida ('i') o Regreso ('r').
      *
      * - Con hora de retorno: Ida solo acepta registros ANTES del ingreso al punto de retorno,
-     *   Regreso solo DESPUÉS; dentro de ese tramo se toma el más cercano a la hora esperada.
+     *   Regreso solo DESPUÉS. Dentro de ese tramo se toma la pasada $pasada (1ª, 2ª, ... contando
+     *   desde el inicio del tramo; ver cooperativa "pasada_marca") o, si es null, el registro más
+     *   cercano a la hora esperada.
      * - Sin hora de retorno: Ida toma el primer ingreso del despacho y Regreso el último,
      *   siempre que sea distinto del primero (si solo hay un ingreso no se puede saber si fue
-     *   de regreso, y no se toma el de la ida).
+     *   de regreso, y no se toma el de la ida). Sin el tramo no se pueden contar pasadas.
      */
-    public static function buscarGTGEOPorSentido($unidadID, $pdi, $calculo, $sentido, UTCDateTime $fini, UTCDateTime $tiempoEsperadoUTC, UTCDateTime $ffin, $retornoGPS = null)
+    public static function buscarGTGEOPorSentido($unidadID, $pdi, $calculo, $sentido, UTCDateTime $fini, UTCDateTime $tiempoEsperadoUTC, UTCDateTime $ffin, $retornoGPS = null, $pasada = null)
     {
         $query = self::queryGTGEO($unidadID, $pdi, $calculo);
 
@@ -278,6 +318,8 @@ class FunctionsHelper
             } else {
                 $query->where('fecha_gps', '>', $retornoGPS)->where('fecha_gps', '<=', $ffin);
             }
+            if ($pasada !== null)
+                return self::gtgeoPasada($query, $pasada);
             return self::gtgeoMasCercano($query, $tiempoEsperadoUTC);
         }
 

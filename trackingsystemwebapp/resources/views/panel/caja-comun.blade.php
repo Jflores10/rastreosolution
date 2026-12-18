@@ -126,12 +126,9 @@ Caja Común
                                     <td>{{ $fila['conductor'] }}</td>
                                     <td class="text-center">
                                         {{ str_replace('.', ',', (string) $fila['vueltas']) }}
-                                        @if($fila['medias_ida'] || $fila['medias_retorno'])
-                                        <br><small class="text-muted" title="Despachos de media vuelta (cuentan 0,5)">
-                                            {{ implode(' · ', array_filter([
-                                                $fila['medias_ida'] ? $fila['medias_ida'] . ' ½ ida' : null,
-                                                $fila['medias_retorno'] ? $fila['medias_retorno'] . ' ½ ret.' : null,
-                                            ])) }}
+                                        @if($fila['medias_vueltas'])
+                                        <br><small class="text-muted" title="Despachos en rutas de media vuelta (cada uno cuenta el valor de media vuelta de la cooperativa)">
+                                            {{ $fila['medias_vueltas'] }} {{ $fila['medias_vueltas'] > 1 ? 'medias vueltas' : 'media vuelta' }}
                                         </small>
                                         @endif
                                     </td>

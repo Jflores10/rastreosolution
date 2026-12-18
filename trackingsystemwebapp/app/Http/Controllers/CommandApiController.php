@@ -157,6 +157,11 @@ class CommandApiController extends Controller
     $validator = Validator::make($request->all(), [
       'message' => 'required|string',
       'imei'    => 'required|exists:unidads,imei',
+    ], [
+      'message.required' => 'El comando es obligatorio.',
+      'message.string' => 'El comando debe ser texto.',
+      'imei.required' => 'El IMEI es obligatorio.',
+      'imei.exists' => 'El IMEI no existe en el sistema.',
     ]);
 
     if ($validator->fails()) {
@@ -285,6 +290,10 @@ class CommandApiController extends Controller
   {
     $validator = Validator::make($request->all(), [
       'limit' => 'sometimes|integer|min:1|max:500',
+    ], [
+      'limit.integer' => 'El campo límite debe ser un número entero.',
+      'limit.min' => 'El campo límite debe ser al menos 1.',
+      'limit.max' => 'El campo límite no puede superar 500.',
     ]);
 
     if ($validator->fails()) {

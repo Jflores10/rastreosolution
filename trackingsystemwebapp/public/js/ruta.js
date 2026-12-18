@@ -225,6 +225,7 @@ function consultarRuta(url,opcion,urlRetorno,tipo_usuario_valor,id_cooperativa)
                     desde : aDesdes,
                     hasta : aHastas
                 };
+            	agregarMediaVuelta(array_param);
             	console.log(array_param);
                $.post(url, array_param,
                 function( data ) {
@@ -273,7 +274,7 @@ function consultarRuta(url,opcion,urlRetorno,tipo_usuario_valor,id_cooperativa)
                 aHastas.push(arrayHastas[i].value);
             }
 
-            $.post(url, {
+            $.post(url, agregarMediaVuelta({
                 puntos_control : list_json,
                 array_ruta:array_ruta,
                 descripcion:descripcion.value,
@@ -286,7 +287,7 @@ function consultarRuta(url,opcion,urlRetorno,tipo_usuario_valor,id_cooperativa)
                 desde : aDesdes,
                 hasta : aHastas,
                 _method : 'PUT'
-            } ,function( data ) {
+            }) ,function( data ) {
                 if (data.error == true)
                 {
                     if(tipo_usuario_valor=='1')
@@ -305,6 +306,20 @@ function consultarRuta(url,opcion,urlRetorno,tipo_usuario_valor,id_cooperativa)
                 }
             }, "json");
         }
+}
+
+/**
+ * Media vuelta de la ruta (solo si el formulario tiene el check): la ruta cuenta 0,5 vueltas en
+ * Caja Común y se enlaza a la ruta completa (padre) de la misma cooperativa.
+ */
+function agregarMediaVuelta(params)
+{
+    var check = document.getElementById('media_vuelta');
+    if (check == null)
+        return params;
+    params.media_vuelta = check.checked ? 'true' : 'false';
+    params.ruta_media_vuelta_id = check.checked ? ($('#ruta_media_vuelta_id').val() || '') : '';
+    return params;
 }
 
 function sortJsonArrayByProperty(objArray, prop, direction){
@@ -394,6 +409,11 @@ function mensajesErrorConsulta(data,div_cooperativa,span_cooperativa,div_unidad,
         div_descripcion.classList.add('has-error');
         span_descripcion.innerHTML = '<strong>' + data.messages.descripcion + '</strong>';
     }
+
+    if (data.messages.hasOwnProperty('ruta_media_vuelta_id') && document.getElementById('span_ruta_media_vuelta')){
+        $('#div-media_vuelta').addClass('has-error');
+        $('#span_ruta_media_vuelta').html('<strong>' + data.messages.ruta_media_vuelta_id + '</strong>');
+    }
 }
 
 function cleanForm(tipo_usuario_valor) {
@@ -407,6 +427,8 @@ function cleanForm(tipo_usuario_valor) {
     document.getElementById('div-fecha-fin').classList.remove('has-error');
     document.getElementById('div-fecha-inicio').classList.remove('has-error');
     document.getElementById('div-descripcion').classList.remove('has-error');
+    $('#div-media_vuelta').removeClass('has-error');
+    $('#span_ruta_media_vuelta').empty();
 
     if(tipo_usuario_valor=='1')
     {

@@ -103,10 +103,13 @@ class UserApiController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'device_id' => 'required|string|max:128',
+            'token' => 'sometimes|string|max:512',
         ], [
             'device_id.required' => 'El identificador del dispositivo es obligatorio.',
             'device_id.string' => 'El identificador del dispositivo debe ser texto.',
             'device_id.max' => 'El identificador del dispositivo no puede superar 128 caracteres.',
+            'token.string' => 'El token del dispositivo debe ser texto.',
+            'token.max' => 'El token del dispositivo no puede superar 512 caracteres.',
         ]);
 
         if ($validator->fails()) {
@@ -128,10 +131,15 @@ class UserApiController extends Controller
 
         $uid = (string) $user->_id;
         $deviceId = trim($request->input('device_id'));
+        $tokenOpt = trim((string) $request->input('token', ''));
 
-        $updated = DeviceToken::where('user_id', $uid)
-            ->where('device_id', $deviceId)
-            ->update(['active' => false]);
+        $q = DeviceToken::where('user_id', $uid)->where(function ($query) use ($deviceId, $tokenOpt) {
+            $query->where('device_id', $deviceId);
+            if ($tokenOpt !== '') {
+                $query->orWhere('token', $tokenOpt);
+            }
+        });
+        $updated = $q->update(['active' => false]);
 
         return response()->json([
             'error' => false,

@@ -81,6 +81,14 @@ class UserNotificationSettingsApiController extends Controller
             'settings' => 'required|array',
             'settings.*.code' => 'required|string|max:64',
             'settings.*.enabled' => 'required|boolean',
+        ), array(
+            'settings.required' => 'El campo settings es obligatorio.',
+            'settings.array' => 'El campo settings debe ser un arreglo.',
+            'settings.*.code.required' => 'Cada configuración debe incluir el código.',
+            'settings.*.code.string' => 'El código de la configuración debe ser texto.',
+            'settings.*.code.max' => 'El código de la configuración no puede superar 64 caracteres.',
+            'settings.*.enabled.required' => 'Cada configuración debe incluir el estado enabled.',
+            'settings.*.enabled.boolean' => 'El estado enabled debe ser verdadero o falso.',
         ));
         if ($validator->fails()) {
             return response()->json(array(

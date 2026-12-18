@@ -86,6 +86,27 @@ class RutaController extends Controller
                     $rutas = RutaAtmOficial::where('cooperativa_id', $request->input('cooperativa_id'))->where('estado', 'A')->get();
                     return response()->json(['error' => false, 'rutasatm' => $rutas, 'cooperativa' => $cooperativa]);
                 }
+                if ($request->input('opcion') == 'getRutasMediaVuelta') {
+                    // Rutas que pueden ser la ruta completa (padre) de una media vuelta: activas, de la
+                    // misma cooperativa, que no sean ellas mismas media vuelta ni la ruta que se edita.
+                    $rutas = Ruta::where('cooperativa_id', $request->input('cooperativa_id'))->where('estado', 'A')
+                        ->where('media_vuelta', '!=', true)
+                        ->orderBy('descripcion', 'asc')
+                        ->get(['_id', 'descripcion', 'codigo']);
+                    $excluir = (string) $request->input('ruta_id');
+                    $opciones = [];
+                    foreach ($rutas as $ruta) {
+                        if ((string) $ruta->_id === $excluir)
+                            continue;
+                        $opciones[] = [
+                            'id' => (string) $ruta->_id,
+                            'text' => trim(($ruta->codigo ? $ruta->codigo . ' - ' : '') . $ruta->descripcion),
+                        ];
+                    }
+                    return response()->json(['error' => false, 'rutas' => $opciones,
+                        'habilitada' => $cooperativa->media_vuelta === true,
+                        'valor' => $cooperativa->valorMediaVuelta()]);
+                }
             }
         }
     }
@@ -143,6 +164,8 @@ class RutaController extends Controller
             'ruta_padre' => $ruta->ruta_padre,
             'creador_id' => Auth::user()->_id,
             'ruta_atm' => $ruta->ruta_atm,
+            'media_vuelta' => $ruta->media_vuelta === true,
+            'ruta_media_vuelta_id' => $ruta->media_vuelta === true ? $ruta->ruta_media_vuelta_id : null,
             'estado_exportacion' => 'P',
             'codigo' => $ruta->codigo,
             'color' => $ruta->color
@@ -177,6 +200,9 @@ class RutaController extends Controller
         if ($validator->fails())
             return response()->json(['error' => true, 'messages' => $validator->errors()]);
         else {
+                $mediaVuelta = $this->datosMediaVuelta($request, $id);
+                if (isset($mediaVuelta['error']))
+                    return response()->json(['error' => true, 'messages' => ['ruta_media_vuelta_id' => [$mediaVuelta['error']]]]);
                 $array_ruta=$request->input('array_ruta');
                 $ruta = Ruta::findOrFail($id);
                 $ruta->descripcion = $request->input('descripcion');
@@ -203,6 +229,11 @@ class RutaController extends Controller
                 $ruta->cooperativa_id = $request->input('cooperativa_id');
                 $ruta->modificador_id = Auth::user()->_id;
                 $ruta->color = $request->input('color');
+                // Solo si el formulario envió el check (otras llamadas no tocan la media vuelta).
+                if ($mediaVuelta !== null) {
+                    $ruta->media_vuelta = $mediaVuelta['media_vuelta'];
+                    $ruta->ruta_media_vuelta_id = $mediaVuelta['ruta_media_vuelta_id'];
+                }
                 $ruta->save();
                 $dias = $request->input('dia');
                 $desdes = $request->input('desde');
@@ -292,6 +323,12 @@ class RutaController extends Controller
 
                     else {
                         $aaa = 'entro....';
+                        $mediaVuelta = $this->datosMediaVuelta($request);
+                        if (isset($mediaVuelta['error']))
+                            return response()->json(['var' => $aaa, 'error' => true, 'tipo_error' => 'validacion',
+                                'messages' => ['ruta_media_vuelta_id' => [$mediaVuelta['error']]]]);
+                        if ($mediaVuelta === null)
+                            $mediaVuelta = ['media_vuelta' => false, 'ruta_media_vuelta_id' => null];
                         if ($request->input('puntos_control') != null)
                             $ruta = Ruta::create([
                                 'descripcion' => $request->input('descripcion'),
@@ -305,6 +342,8 @@ class RutaController extends Controller
                                 'creador_id' => Auth::user()->_id,
                                 'modificador_id' => Auth::user()->_id,
                                 'ruta_atm' => (($request->input('tipo_ruta_atm') != null) ? $request->input('tipo_ruta_atm') : ''),
+                                'media_vuelta' => $mediaVuelta['media_vuelta'],
+                                'ruta_media_vuelta_id' => $mediaVuelta['ruta_media_vuelta_id'],
                                 'estado_exportacion' => 'P'
                             ]);
 
@@ -320,6 +359,8 @@ class RutaController extends Controller
                                 'creador_id' => Auth::user()->_id,
                                 'modificador_id' => Auth::user()->_id,
                                 'ruta_atm' => (($request->input('tipo_ruta_atm') != null) ? $request->input('tipo_ruta_atm') : ''),
+                                'media_vuelta' => $mediaVuelta['media_vuelta'],
+                                'ruta_media_vuelta_id' => $mediaVuelta['ruta_media_vuelta_id'],
                                 'estado_exportacion' => 'P'
                             ]);
 
@@ -343,6 +384,34 @@ class RutaController extends Controller
             default:
                 break;
         }
+    }
+
+    /**
+     * Media vuelta de la ruta según el formulario: el check "media_vuelta" y la ruta completa
+     * (padre) a la que pertenece, que debe ser una ruta activa de la misma cooperativa, distinta
+     * de esta y que no sea a su vez media vuelta.
+     *
+     * @return array|null null si no se envió el check; ['error' => mensaje] si no es válido;
+     *                    si no, ['media_vuelta' => bool, 'ruta_media_vuelta_id' => string|null]
+     */
+    private function datosMediaVuelta(Request $request, $rutaId = null)
+    {
+        if (!$request->has('media_vuelta'))
+            return null;
+        if ($request->input('media_vuelta') !== 'true')
+            return ['media_vuelta' => false, 'ruta_media_vuelta_id' => null];
+
+        $padreId = (string) $request->input('ruta_media_vuelta_id');
+        if ($padreId === '')
+            return ['error' => 'Seleccione la ruta a la que pertenece la media vuelta.'];
+        if ($rutaId !== null && $padreId === (string) $rutaId)
+            return ['error' => 'La ruta no puede ser media vuelta de sí misma.'];
+        $padre = Ruta::where('_id', $padreId)->where('estado', 'A')->first();
+        if ($padre === null || (string) $padre->cooperativa_id !== (string) $request->input('cooperativa_id'))
+            return ['error' => 'La ruta seleccionada no existe o no es de la misma cooperativa.'];
+        if ($padre->media_vuelta === true)
+            return ['error' => 'La ruta seleccionada también es media vuelta; elija la ruta completa.'];
+        return ['media_vuelta' => true, 'ruta_media_vuelta_id' => (string) $padre->_id];
     }
 
     public function search(Request $request)

@@ -178,7 +178,22 @@ Crear ruta
                                 <select class="form-control" id="tipo_ruta_atm" name="tipo_ruta_atm">
                                     <option value="" disabled selected hidden>Seleccione...</option>
                                 </select>
-                            </div>        
+                            </div>
+                            {{-- Media vuelta: visible si la cooperativa tiene "Habilitar media vuelta" (o si la ruta ya lo es). La ruta cuenta 0,5 vueltas en Caja Común y se enlaza a la ruta completa de la misma cooperativa. --}}
+                            <div class="form-group text-left" id="div-media_vuelta" style="display:none;">
+                                <div class="checkbox">
+                                    <label>
+                                        <input type="checkbox" id="media_vuelta" name="media_vuelta" onchange="toggleMediaVuelta();" {{ (isset($ruta) && $ruta->media_vuelta === true) ? 'checked' : '' }} />
+                                        <strong><i class="fa fa-adjust"></i> Media vuelta</strong>
+                                        <small class="text-muted" id="texto_valor_media_vuelta">(cuenta como media vuelta en Caja Común)</small>
+                                    </label>
+                                </div>
+                                <div id="div-ruta_media_vuelta" style="display:none;">
+                                    <label for="ruta_media_vuelta_id">Ruta a la que pertenece la media vuelta</label>
+                                    <select class="form-control" id="ruta_media_vuelta_id" name="ruta_media_vuelta_id" style="width:100%;"></select>
+                                </div>
+                                <span class="help-block" id="span_ruta_media_vuelta"></span>
+                            </div>
                                 <br/><br/>
                                 <h5>Puntos de control de la ruta</h5>
                                 <div class="form-group">
@@ -1535,6 +1550,61 @@ Crear ruta
     </script>
 
     <script src="{{ asset('js/ruta.js') }}"></script>
+
+    <script>
+        // ============================
+        // Media vuelta: check + ruta completa (padre) de la misma cooperativa con select2
+        // ============================
+        var rutaEditadaId = {!! json_encode(isset($ruta) ? (string) $ruta->_id : null) !!};
+        var esMediaVueltaActual = {!! json_encode(isset($ruta) && $ruta->media_vuelta === true) !!};
+        var rutaMediaVueltaActual = {!! json_encode(isset($ruta) && $ruta->media_vuelta === true ? (string) $ruta->ruta_media_vuelta_id : null) !!};
+
+        function cooperativaMediaVuelta() {
+            var select = document.getElementById('cooperativa_id');
+            return (select && select.value) ? select.value : id_cooperativa;
+        }
+
+        function toggleMediaVuelta() {
+            $('#div-ruta_media_vuelta').toggle($('#media_vuelta').is(':checked'));
+            $('#div-media_vuelta').removeClass('has-error');
+            $('#span_ruta_media_vuelta').empty();
+        }
+
+        function cargarRutasMediaVuelta() {
+            var cooperativa = cooperativaMediaVuelta();
+            var $div = $('#div-media_vuelta');
+            var $select = $('#ruta_media_vuelta_id');
+            if (!cooperativa) { $div.hide(); return; }
+            $.post("{{ url('/rutas') }}", {
+                cooperativa_id: cooperativa,
+                opcion: 'getRutasMediaVuelta',
+                ruta_id: rutaEditadaId || ''
+            }, function (data) {
+                var seleccionada = $select.val() || rutaMediaVueltaActual;
+                if ($select.hasClass('select2-hidden-accessible')) $select.select2('destroy');
+                $select.empty().append(new Option('', '', false, false));
+                (data.rutas || []).forEach(function (ruta) {
+                    var marcar = ruta.id === seleccionada;
+                    $select.append(new Option(ruta.text, ruta.id, marcar, marcar));
+                });
+                $select.select2({ width: '100%', placeholder: 'Buscar ruta...', allowClear: true });
+                if (data.valor != null)
+                    $('#texto_valor_media_vuelta').text('(cuenta ' + String(data.valor).replace('.', ',') + ' vueltas en Caja Común)');
+                // Visible si la cooperativa la habilita, o si la ruta ya es media vuelta (para poder quitarla).
+                $div.toggle(data.habilitada === true || esMediaVueltaActual);
+                toggleMediaVuelta();
+            }, 'json');
+        }
+
+        $(function () {
+            cargarRutasMediaVuelta();
+            $(document).on('change', '#cooperativa_id', function () {
+                $('#ruta_media_vuelta_id').val(null);
+                rutaMediaVueltaActual = null;
+                cargarRutasMediaVuelta();
+            });
+        });
+    </script>
 
     <script src="https://maps.googleapis.com/maps/api/js?key=&libraries=places,geometry,visualization&callback=initMap"
     async defer></script>

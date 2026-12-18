@@ -89,6 +89,10 @@ class DespachoApiController extends Controller
             'unidad_id' => 'required',
             'desde' => 'required',
             'hasta' => 'required',
+        ], [
+            'unidad_id.required' => 'El identificador de unidad es obligatorio.',
+            'desde.required' => 'La fecha de inicio es obligatoria.',
+            'hasta.required' => 'La fecha de fin es obligatoria.',
         ]);
 
         if ($validator->fails()) {
@@ -169,6 +173,8 @@ class DespachoApiController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'punto_id' => 'required',
+        ], [
+            'punto_id.required' => 'El identificador del punto de control es obligatorio.',
         ]);
 
         if ($validator->fails()) {
@@ -189,7 +195,7 @@ class DespachoApiController extends Controller
             return response()->json([
                 'error' => true,
                 'api_version' => 'v2',
-                'message' => 'punto_id inválido.',
+                'message' => 'El identificador del punto de control es inválido.',
             ], 400);
         }
 

@@ -1773,7 +1773,7 @@ $("#velocimetro").myfunc({divFact:10});
                 '<li><strong>Placa:</strong>&nbsp'+unidad.placa+'</li>' +
                 '<li><strong>Velocidad:</strong>&nbsp'+unidad.velocidad_actual+' km/h'+'</li>' +
                 '<li><strong>Voltaje:</strong>&nbsp'+unidad.voltaje+' v'+'</li>' +
-                '<li><strong>Mileage:</strong>&nbsp'+unidad.mileage+' km'+'</li>' +
+                '<li><strong>Odometro:</strong>&nbsp'+unidad.mileage+' km'+'</li>' +
                 '<li><strong>C. Total:</strong>&nbsp'+unidad.contador_total+'</li>' +
                 '<li><strong>C. Diario:</strong>&nbsp'+unidad.contador_diario+'</li>' +
                 '<li><strong>C. Total 2:</strong>&nbsp'+((unidad.contador_total_sensor_2 != undefined)?unidad.contador_total_sensor_2:'-')+'</li>' +

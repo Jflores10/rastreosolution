@@ -605,6 +605,7 @@ class DespachoController extends Controller
         $retornoGPSSentido = FunctionsHelper::tieneSentidoMarca($despacho->puntos_control)
             ? FunctionsHelper::horaRetornoGTGEO($despacho->puntos_control, $despacho->unidad_id, $fini, $ffin)
             : null;
+        $pasadaMarca = FunctionsHelper::pasadaMarcaDespacho($despacho);
         $finiSentido = $fini;
         $posicionPunto = 0;
 
@@ -650,7 +651,8 @@ class DespachoController extends Controller
                             $finiSentido,
                             new UTCDateTime($tiempoEsperado->getTimestamp() * 1000),
                             $ffin,
-                            $retornoGPSSentido
+                            $retornoGPSSentido,
+                            $pasadaMarca
                         );
                         if (isset($puntoControlEsperado)) {
                             $distanciaSentido = abs($puntoControlEsperado->fecha_gps->toDateTime()->getTimestamp() - $tiempoEsperado->getTimestamp()) / 60;
@@ -1268,8 +1270,9 @@ class DespachoController extends Controller
         $ultimaMarcaValida = null;
         $multasPorPunto = []; // NUEVO
 
-        // Check Ida / Regreso de cada punto ('' = proceso normal)
+        // Check Ida / Regreso de cada punto ('' = proceso normal) y pasada en que se toma la marca
         $sentidosMarca = FunctionsHelper::sentidosMarcaPuntos($despacho->puntos_control);
+        $pasadaMarca = FunctionsHelper::pasadaMarcaDespacho($despacho);
 
         foreach ($despacho->puntos_control as $punto_control) {
 
@@ -1312,7 +1315,8 @@ class DespachoController extends Controller
                     $finiGlobal,
                     $tiempoEsperadoUTC,
                     $ffinGlobal,
-                    $retornoGPS_Real
+                    $retornoGPS_Real,
+                    $pasadaMarca
                 );
             } else {
                 $gps = $this->buscarGPSMasCercanoPunto(
@@ -2768,13 +2772,10 @@ class DespachoController extends Controller
             'conductor' => 'required|exists:conductors,_id',
             'ruta' => 'required|exists:rutas,_id',
             'fecha' => 'required|date',
-            'contador_manual' => 'nullable|integer|min:0',
-            'media_vuelta_sentido' => 'required_if:media_vuelta,true|nullable|in:I,R'
+            'contador_manual' => 'nullable|integer|min:0'
         ], [
             'contador_manual.integer' => 'El contador manual debe ser un número entero.',
-            'contador_manual.min' => 'El contador manual no puede ser negativo.',
-            'media_vuelta_sentido.required_if' => 'Seleccione si la media vuelta es de Ida o de Retorno.',
-            'media_vuelta_sentido.in' => 'La media vuelta debe ser de Ida o de Retorno.'
+            'contador_manual.min' => 'El contador manual no puede ser negativo.'
         ]);
         if ($validator->fails())
             return response()->json(['error' => true, 'messages' => $validator->errors()]);
@@ -2882,13 +2883,7 @@ class DespachoController extends Controller
             if ($coop != null && $coop->contador_manual === true
                 && isset($data['contador_manual']) && $data['contador_manual'] !== '')
                 $datosDespacho['contador_manual'] = (int) $data['contador_manual'];
-            // Media vuelta (solo ida o solo retorno): solo si la cooperativa tiene "Habilitar media vuelta".
-            if ($coop != null && $coop->media_vuelta === true
-                && isset($data['media_vuelta']) && $data['media_vuelta'] === 'true'
-                && isset($data['media_vuelta_sentido']) && in_array($data['media_vuelta_sentido'], ['I', 'R'], true)) {
-                $datosDespacho['media_vuelta'] = true;
-                $datosDespacho['media_vuelta_sentido'] = $data['media_vuelta_sentido'];
-            }
+            // La media vuelta ya no se marca en el despacho: se toma de la ruta (Caja Común).
             $despacho = Despacho::create($datosDespacho);
 
             $unidad->update(['sentido' => "i"]);

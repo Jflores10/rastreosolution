@@ -12,8 +12,41 @@ class Cooperativa extends Moloquent
         'importador_despachos', 'finalizacion_automatica', 'finalizar_despacho_anterior',
         'redondear_tiempos_atraso', 'tolerancia_buffer_minutos','pto_bloques','dia_inicial','hora_sync','distancia_haversine','trafico',
         'direcciones_tiempo_real', 'despacho_whatsapp', 'formatos_ticket', 'formato_whatsapp',
-        'maneja_grupos', 'ocultar_contador_diario', 'contador_manual', 'valor_punto', 'media_vuelta'
+        'maneja_grupos', 'ocultar_contador_diario', 'contador_manual', 'valor_punto', 'media_vuelta', 'valor_media_vuelta', 'pasada_marca'
     ];
+
+    // Puntos con "Tomar marca en" Ida o Regreso: pasada (1ª, 2ª, ...) dentro de ese tramo en que se
+    // toma la marca. null = la pasada más cercana a la hora esperada (comportamiento anterior).
+    const PASADA_MARCA_MAXIMA = 10;
+
+    public static function normalizarPasadaMarca($valor)
+    {
+        $valor = trim((string) $valor);
+        if ($valor === '' || !ctype_digit($valor))
+            return null;
+        $valor = (int) $valor;
+        return ($valor >= 1 && $valor <= self::PASADA_MARCA_MAXIMA) ? $valor : null;
+    }
+
+    public function pasadaMarca()
+    {
+        return self::normalizarPasadaMarca($this->pasada_marca);
+    }
+
+    // Caja común: cuánto cuenta un despacho en una ruta de media vuelta, si la cooperativa no lo tiene configurado.
+    const VALOR_MEDIA_VUELTA_DEFECTO = 0.5;
+
+    /** Valor de una media vuelta: mayor que 0 y hasta 1 (una vuelta completa); si no, el valor por defecto. */
+    public static function normalizarValorMediaVuelta($valor)
+    {
+        $valor = str_replace(',', '.', trim((string) $valor));
+        return is_numeric($valor) && $valor > 0 && $valor <= 1 ? (float) $valor : self::VALOR_MEDIA_VUELTA_DEFECTO;
+    }
+
+    public function valorMediaVuelta()
+    {
+        return self::normalizarValorMediaVuelta($this->valor_media_vuelta);
+    }
 
     // Caja común: valor de cada punto (pasajero) cuando la cooperativa no lo tiene configurado.
     const VALOR_PUNTO_DEFECTO = 0.3;

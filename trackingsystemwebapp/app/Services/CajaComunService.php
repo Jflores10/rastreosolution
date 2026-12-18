@@ -7,6 +7,7 @@ use App\Cooperativa;
 use App\Despacho;
 use App\Grupo;
 use App\Recorrido;
+use App\Ruta;
 use Carbon\Carbon;
 use MongoDB\BSON\ObjectID;
 use MongoDB\BSON\UTCDateTime;
@@ -14,8 +15,10 @@ use MongoDB\BSON\UTCDateTime;
 /**
  * Caja común: una fila por unidad y día con todos sus despachos (P o C).
  *
- * - Vueltas: misma regla que el número de vuelta de homev2; un despacho de media vuelta (solo
- *   ida o solo retorno, si la cooperativa lo habilita) cuenta 0,5.
+ * - Vueltas: misma regla que el número de vuelta de homev2; un despacho en una ruta marcada como
+ *   media vuelta (enlazada a su ruta completa) cuenta el "Valor de media vuelta" de la
+ *   cooperativa (0,5 por defecto). Los despachos marcados como media vuelta antes de este cambio
+ *   (campo media_vuelta del despacho) cuentan igual.
  * - Sensor delantero: inicial = primer contador manual del día; final = primer contador manual
  *   del siguiente día que trabajó la unidad. Si aún no lo hay, el último contador manual del
  *   mismo día (cuando se ingresó más de uno).
@@ -65,6 +68,8 @@ class CajaComunService
 
         $siguientes = $this->primerManualDespues($ids, $hasta);
         $conductores = $this->nombresConductores($porDia);
+        $rutasMediaVuelta = $this->rutasMediaVuelta($porDia);
+        $valorMediaVuelta = $cooperativa->valorMediaVuelta();
         $valorPunto = $cooperativa->valorPunto();
 
         // Del último día al primero: el contador manual de un día es el sensor final del anterior.
@@ -102,7 +107,7 @@ class CajaComunService
                         $nombres[] = $conductores[$id];
 
                 $unidad = $porId[$uid];
-                list($vueltas, $mediasIda, $mediasRetorno) = $this->vueltas($despachos);
+                list($vueltas, $mediasVueltas) = $this->vueltas($despachos, $rutasMediaVuelta, $valorMediaVuelta);
                 $s2 = $this->lecturasSensor($unidad, $dia, 2);
                 $s3 = $this->lecturasSensor($unidad, $dia, 3);
                 $filasPorDia[$dia][] = [
@@ -111,8 +116,7 @@ class CajaComunService
                     'unidad' => trim($unidad->descripcion . ' ' . $unidad->placa),
                     'conductor' => implode(' / ', $nombres),
                     'vueltas' => $vueltas,
-                    'medias_ida' => $mediasIda,
-                    'medias_retorno' => $mediasRetorno,
+                    'medias_vueltas' => $mediasVueltas,
                     'inicial' => $inicial,
                     'final' => $final,
                     'puntos' => $puntos,
@@ -362,7 +366,7 @@ class CajaComunService
             ->where('fecha', '>=', new UTCDateTime($this->msDia($desde)))
             ->where('fecha', '<', new UTCDateTime($this->msDia($hasta, 1)))
             ->whereIn('estado', ['P', 'C'])
-            ->get(['unidad_id', 'conductor_id', 'fecha', 'estado', 'contador_manual', 'media_vuelta', 'media_vuelta_sentido'])
+            ->get(['unidad_id', 'conductor_id', 'ruta_id', 'fecha', 'estado', 'contador_manual', 'media_vuelta'])
             // Se ordena aquí y no en MongoDB: con rangos largos supera su límite de memoria para ordenar.
             ->sortBy(function ($despacho) { return $despacho->fecha->getTimestamp(); });
 
@@ -376,29 +380,47 @@ class CajaComunService
 
     /**
      * Vueltas hasta el primer despacho pendiente (incluido); sin pendientes, todos (como homev2).
-     * Un despacho de media vuelta cuenta 0,5.
+     * Un despacho en una ruta de media vuelta (o marcado como media vuelta antes) cuenta
+     * $valorMediaVuelta (configurable por cooperativa, 0,5 por defecto).
      *
-     * @return array [vueltas (int o .5), medias vueltas de ida, medias vueltas de retorno]
+     * @param array $rutasMediaVuelta [ruta_id => true] rutas marcadas como media vuelta
+     * @param float $valorMediaVuelta lo que cuenta cada media vuelta
+     * @return array [vueltas (entero o con hasta 2 decimales), cantidad de medias vueltas]
      */
-    private function vueltas(array $despachos)
+    private function vueltas(array $despachos, array $rutasMediaVuelta, $valorMediaVuelta)
     {
         $total = 0;
-        $ida = 0;
-        $retorno = 0;
+        $medias = 0;
         foreach ($despachos as $despacho) {
-            if ($despacho->media_vuelta === true) {
-                $total += 0.5;
-                if ($despacho->media_vuelta_sentido === 'R')
-                    $retorno++;
-                else
-                    $ida++;
+            if ($despacho->media_vuelta === true || isset($rutasMediaVuelta[(string) $despacho->ruta_id])) {
+                $total += $valorMediaVuelta;
+                $medias++;
             } else {
                 $total += 1;
             }
             if ($despacho->estado === 'P')
                 break;
         }
-        return [$total == floor($total) ? (int) $total : $total, $ida, $retorno];
+        $total = round($total, 2);
+        return [$total == floor($total) ? (int) $total : $total, $medias];
+    }
+
+    /** [ruta_id => true] de las rutas de los despachos que están marcadas como media vuelta. */
+    private function rutasMediaVuelta(array $porDia)
+    {
+        $ids = [];
+        foreach ($porDia as $porUnidad)
+            foreach ($porUnidad as $despachos)
+                foreach ($despachos as $despacho)
+                    if ($despacho->ruta_id)
+                        $ids[(string) $despacho->ruta_id] = true;
+        if (empty($ids))
+            return [];
+
+        $rutas = [];
+        foreach (Ruta::whereIn('_id', array_map('strval', array_keys($ids)))->where('media_vuelta', true)->get(['_id']) as $ruta)
+            $rutas[(string) $ruta->_id] = true;
+        return $rutas;
     }
 
     /** [unidad_id => primer contador manual posterior al día $hasta] */

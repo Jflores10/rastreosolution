@@ -168,6 +168,7 @@ class DespachoEnLineaService
         $retornoGPSSentido = FunctionsHelper::tieneSentidoMarca($despacho->puntos_control)
             ? FunctionsHelper::horaRetornoGTGEO($despacho->puntos_control, $despacho->unidad_id, $desde, $hasta)
             : null;
+        $pasadaMarca = FunctionsHelper::pasadaMarcaDespacho($despacho);
         $desdeSentido = $desde;
 
         $total_puntoscontrol = count($despacho->puntos_control);
@@ -213,7 +214,8 @@ class DespachoEnLineaService
                         $desdeSentido,
                         new UTCDateTime($tiempoEsperado->getTimestamp() * 1000),
                         $hasta,
-                        $retornoGPSSentido
+                        $retornoGPSSentido,
+                        $pasadaMarca
                     );
                     if (isset($puntoControlEsperado)) {
                         $distanciaSentido = abs($puntoControlEsperado->fecha_gps->toDateTime()->getTimestamp() - $tiempoEsperado->getTimestamp()) / 60;

@@ -461,7 +461,7 @@
                                 <label>Cooperativa</label>
                                 <select autofocus class="form-control" id="cooperativa" name="cooperativa">
                                     @foreach ($cooperativas as $cooperativa)
-                                        <option value="{{ $cooperativa->_id }}" data-whatsapp="{{ $cooperativa->despacho_whatsapp === true ? 1 : 0 }}" data-contador-manual="{{ $cooperativa->contador_manual === true ? 1 : 0 }}" data-media-vuelta="{{ $cooperativa->media_vuelta === true ? 1 : 0 }}">{{ $cooperativa->descripcion }}</option>
+                                        <option value="{{ $cooperativa->_id }}" data-whatsapp="{{ $cooperativa->despacho_whatsapp === true ? 1 : 0 }}" data-contador-manual="{{ $cooperativa->contador_manual === true ? 1 : 0 }}">{{ $cooperativa->descripcion }}</option>
                                     @endforeach
                                 </select>
                             </div>
@@ -509,17 +509,6 @@
                                 <input type="number" class="form-control" autocomplete="off" min="0" step="1"
                                     name="contador_manual" id="contador_manual" placeholder="Ej. 125430" />
                                 <span class="help-block" id="span_contador_manual"></span>
-                            </div>
-                            {{-- Solo visible si la cooperativa tiene "Habilitar media vuelta": la unidad solo hace la ida o solo el retorno (cuenta 0,5 vueltas en Caja Común) --}}
-                            <div id="div_media_vuelta" class="form-group" style="display:none;">
-                                <div class="checkbox" style="margin-top:0;">
-                                    <label><input type="checkbox" id="media_vuelta" name="media_vuelta" /> <strong><i class="fa fa-adjust"></i> ¿Media vuelta?</strong></label>
-                                </div>
-                                <div id="div_media_vuelta_sentido" style="display:none;">
-                                    <label class="radio-inline"><input type="radio" name="media_vuelta_sentido" value="I" /> Ida</label>
-                                    <label class="radio-inline"><input type="radio" name="media_vuelta_sentido" value="R" /> Retorno</label>
-                                </div>
-                                <span class="help-block" id="span_media_vuelta"></span>
                             </div>
                             {{-- Solo visible si la cooperativa tiene habilitado el envío de despacho por WhatsApp --}}
                             <div id="div_whatsapp_numero" class="form-group" style="display:none;">
@@ -591,11 +580,6 @@
                                 <label><i class="fa fa-users"></i> Contador manual</label>
                                 <input class="form-control" autocomplete="off" autocorrect="off"
                                     name="contador_manual_warning" id="contador_manual_warning" readonly />
-                            </div>
-                            <div id="div_media_vuelta_warning" class="form-group" style="display:none;">
-                                <label><i class="fa fa-adjust"></i> Media vuelta</label>
-                                <input class="form-control" autocomplete="off" autocorrect="off"
-                                    name="media_vuelta_warning" id="media_vuelta_warning" readonly />
                             </div>
                         </div>
                     </div>
@@ -972,14 +956,6 @@
                 $('#contador_manual').focus();
                 return;
             }
-            // Media vuelta: hay que indicar si es solo de ida o solo de retorno.
-            $('#div_media_vuelta').removeClass('has-error');
-            $('#span_media_vuelta').empty();
-            if (esMediaVuelta() && !sentidoMediaVuelta()) {
-                $('#div_media_vuelta').addClass('has-error');
-                $('#span_media_vuelta').text('Seleccione si la media vuelta es de Ida o de Retorno.');
-                return;
-            }
             $('#hora_warning').val($('#hora').val());
             $('#fecha_warning').val($('#fecha').val());
             $('#conductor_warning').val($('#conductor option:selected').text());
@@ -994,8 +970,6 @@
             var conContadorManual = usaContadorManual();
             $('#div_contador_manual_warning').toggle(conContadorManual);
             $('#contador_manual_warning').val($.trim($('#contador_manual').val()) || 'Sin contador');
-            $('#div_media_vuelta_warning').toggle(esMediaVuelta());
-            $('#media_vuelta_warning').val(sentidoMediaVuelta() === 'R' ? 'Sí, solo retorno' : 'Sí, solo ida');
             $('#btn_crear, #btn_crear_enviar').prop('disabled', false);
             $('#despacho_notificacion').modal('show');
         }
@@ -1045,10 +1019,6 @@
             };
             if (usaContadorManual())
                 params.contador_manual = $.trim($('#contador_manual').val());
-            if (esMediaVuelta()) {
-                params.media_vuelta = 'true';
-                params.media_vuelta_sentido = sentidoMediaVuelta();
-            }
             $.post(url, params, function(data) {
                 if (data.error == true || data.despacho == null)
                     $('#btn_crear, #btn_crear_enviar').prop('disabled', false);
@@ -1068,10 +1038,6 @@
                     if (data.messages.hasOwnProperty('ruta')) {
                         div_ruta.classList.add('has-error');
                         span_ruta.appendChild(document.createTextNode(data.messages.ruta[0]));
-                    }
-                    if (data.messages.hasOwnProperty('media_vuelta_sentido')) {
-                        $('#div_media_vuelta').addClass('has-error');
-                        $('#span_media_vuelta').text(data.messages.media_vuelta_sentido[0]);
                     }
                     if (data.messages.hasOwnProperty('contador_manual')) {
                         $('#div_contador_manual').addClass('has-error');
@@ -1575,28 +1541,6 @@
             $('#contador_manual').val('');
         }
 
-        // Media vuelta: solo si la cooperativa tiene "Habilitar media vuelta en despachos".
-        function usaMediaVuelta() {
-            return $('#cooperativa option:selected').data('media-vuelta') == 1;
-        }
-
-        function esMediaVuelta() {
-            return usaMediaVuelta() && $('#media_vuelta').is(':checked');
-        }
-
-        /** 'I' (ida), 'R' (retorno) o null si no se eligió. */
-        function sentidoMediaVuelta() {
-            return $('input[name="media_vuelta_sentido"]:checked').val() || null;
-        }
-
-        function actualizarMediaVueltaForm() {
-            $('#div_media_vuelta').toggle(usaMediaVuelta()).removeClass('has-error');
-            $('#span_media_vuelta').empty();
-            $('#media_vuelta').prop('checked', false);
-            $('input[name="media_vuelta_sentido"]').prop('checked', false);
-            $('#div_media_vuelta_sentido').hide();
-        }
-
         // Prellena el celular con el registrado del conductor seleccionado (se puede editar).
         function prellenarWhatsapp() {
             $('#div_whatsapp_numero').removeClass('has-error');
@@ -1743,18 +1687,6 @@
             actualizarWhatsappForm();
             $('#cooperativa').on('change', actualizarContadorManualForm);
             actualizarContadorManualForm();
-            $('#cooperativa').on('change', actualizarMediaVueltaForm);
-            actualizarMediaVueltaForm();
-            $('#media_vuelta').on('change', function () {
-                $('#div_media_vuelta_sentido').toggle(this.checked);
-                if (!this.checked) $('input[name="media_vuelta_sentido"]').prop('checked', false);
-                $('#div_media_vuelta').removeClass('has-error');
-                $('#span_media_vuelta').empty();
-            });
-            $('input[name="media_vuelta_sentido"]').on('change', function () {
-                $('#div_media_vuelta').removeClass('has-error');
-                $('#span_media_vuelta').empty();
-            });
             $('#ruta').chosen({
                 width: '100%'
             });

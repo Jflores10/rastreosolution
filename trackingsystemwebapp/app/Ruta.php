@@ -8,7 +8,9 @@ class Ruta extends Moloquent
 {
     protected $fillable = [
         'descripcion','puntos_control' ,'creador_id', 'modificador_id', 'estado','cooperativa_id','unidad_id',
-        'recorrido', 'estado_exportacion', 'fecha_exportacion','tipo_ruta','ruta_padre','ruta_atm',"color"
+        'recorrido', 'estado_exportacion', 'fecha_exportacion','tipo_ruta','ruta_padre','ruta_atm',"color",
+        // Media vuelta: la ruta cuenta 0,5 vueltas en Caja Común y se enlaza a la ruta completa (padre) de la misma cooperativa.
+        'media_vuelta', 'ruta_media_vuelta_id'
     ];
 
     protected $appends = [
@@ -66,6 +68,11 @@ class Ruta extends Moloquent
     
     public function rutapadre(){
         return $this->belongsTo('App\Ruta', 'ruta_padre');
+    }
+
+    /** Ruta completa a la que pertenece esta ruta de media vuelta. */
+    public function rutaMediaVuelta(){
+        return $this->belongsTo('App\Ruta', 'ruta_media_vuelta_id');
     }
 
     public function hijas() {

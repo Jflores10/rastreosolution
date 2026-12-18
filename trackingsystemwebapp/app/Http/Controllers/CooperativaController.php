@@ -77,6 +77,8 @@ class CooperativaController extends Controller
                 'contador_manual' => $request->input('contador_manual') == 'true'?true:false,
                 'media_vuelta' => $request->input('media_vuelta') == 'true'?true:false,
                 'valor_punto' => Cooperativa::normalizarValorPunto($request->input('valor_punto')),
+                'valor_media_vuelta' => Cooperativa::normalizarValorMediaVuelta($request->input('valor_media_vuelta')),
+                'pasada_marca' => Cooperativa::normalizarPasadaMarca($request->input('pasada_marca')),
                 'despacho_whatsapp' => $request->input('despacho_whatsapp') == 'true'?true:false,
                 'formatos_ticket' => Cooperativa::normalizarFormatosTicket($request->input('formatos_ticket')),
                 'formato_whatsapp' => Cooperativa::normalizarFormatoWhatsapp($request->input('formato_whatsapp'),
@@ -148,6 +150,12 @@ class CooperativaController extends Controller
             // Un navegador con el cooperativa.js anterior en cache no envia el campo: no se toca.
             if ($request->exists('valor_punto'))
                 $cooperativa->valor_punto = Cooperativa::normalizarValorPunto($request->input('valor_punto'));
+            // Un navegador con el cooperativa.js anterior en cache no envia el campo: no se toca.
+            if ($request->exists('valor_media_vuelta'))
+                $cooperativa->valor_media_vuelta = Cooperativa::normalizarValorMediaVuelta($request->input('valor_media_vuelta'));
+            // Un navegador con el cooperativa.js anterior en cache no envia el campo: no se toca.
+            if ($request->exists('pasada_marca'))
+                $cooperativa->pasada_marca = Cooperativa::normalizarPasadaMarca($request->input('pasada_marca'));
             $cooperativa->despacho_whatsapp = $request->input('despacho_whatsapp') == 'true'?true:false;
             $cooperativa->formatos_ticket = Cooperativa::normalizarFormatosTicket($request->input('formatos_ticket'));
             $cooperativa->formato_whatsapp = Cooperativa::normalizarFormatoWhatsapp($request->input('formato_whatsapp'),
