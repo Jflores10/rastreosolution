@@ -199,6 +199,57 @@ class HistoricoController extends Controller
         return count($ordenados);
     }
 
+    // Contadores actuales de las unidades (homev2 al volver al frente tras cerrar el SSE).
+    // Sin caché: una sola consulta con solo los campos de contador.
+    public function getUnidadesContadores(Request $request)
+    {
+        $this->validate($request, [
+            'unidad_ids' => 'required'
+        ]);
+
+        $ids = $request->input('unidad_ids');
+        if (!is_array($ids)) $ids = [$ids];
+
+        // Tipos 4 y 5: solo unidades_pertenecientes (igual que getUnidadesMeta).
+        $tipoUsuario = Auth::user()->tipo_usuario->valor;
+        if ($tipoUsuario == 4 || $tipoUsuario == 5) {
+            $pertenecientes = Auth::user()->unidades_pertenecientes;
+            $permitidas = [];
+            if (!empty($pertenecientes)) {
+                foreach ((array) $pertenecientes as $pid) {
+                    $permitidas[(string) $pid] = true;
+                }
+            }
+            $ids = array_values(array_filter($ids, function ($id) use ($permitidas) {
+                return isset($permitidas[(string) $id]);
+            }));
+        }
+
+        $result = [];
+        if (count($ids) === 0) {
+            return response()->json($result);
+        }
+
+        $campos = [
+            'contador_total', 'contador_diario',
+            'contador_total_sensor_2', 'contador_diario_sensor_2',
+            'contador_total_sensor_3', 'contador_diario_sensor_3',
+        ];
+        $unidades = Unidad::whereIn('_id', $ids)
+            ->where('estado', 'A')
+            ->get(array_merge(['_id'], $campos));
+
+        foreach ($unidades as $u) {
+            $c = [];
+            foreach ($campos as $campo) {
+                if (isset($u->$campo) && is_numeric($u->$campo)) $c[$campo] = (int) $u->$campo;
+            }
+            if (!empty($c)) $result[(string) $u->_id] = $c;
+        }
+
+        return response()->json($result);
+    }
+
     // New: return metadata (ruta_actual, ruta_fecha, ruta_conductor, tipo_bitacora) for one or many unidades
     public function getUnidadesMeta(Request $request)
     {

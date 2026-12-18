@@ -230,6 +230,7 @@ Route::group(['middleware' => ['auth', 'usuario']], function () {
 
     Route::match(['get', 'post'], 'historico-atm', 'HistoricoController@historicoAtm');
     Route::post('historico/unidades-meta', 'HistoricoController@getUnidadesMeta');
+    Route::post('historico/unidades-contadores', 'HistoricoController@getUnidadesContadores');
     Route::post('historico/exportar', 'HistoricoController@exportarHistorico');
     Route::post('historico/unidades-estadisticas', 'HistoricoController@getUnidadesCooperativaEstadisticas');
     Route::post('historico/estadisticas-contador-diario', 'HistoricoController@getEstadisticasContadorDiario');

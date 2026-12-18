@@ -1258,6 +1258,40 @@ function aplicarEventoContador(uid, data) {
     refrescarContadoresPopup(uid);
 }
 
+/**
+ * Aplica los contadores leídos de la BD. Gana la BD salvo que en memoria haya un diario mayor
+ * del mismo día (una trama que llegó por SSE después de la lectura): el diario no retrocede.
+ */
+function aplicarContadoresBD(uid, datos) {
+    if (!uid || !datos) return;
+    var st = contadoresVivosHoy(uid, false);
+    var vals = {};
+    PARES_CONTADOR_SENSOR.forEach(function (par) {
+        var kT = par[0], kD = par[1];
+        var bdD = numeroContadorValido(datos[kD]);
+        var vivoD = st ? st.valores[kD] : undefined;
+        if (bdD !== null && vivoD !== undefined && vivoD > bdD) return;
+        if (bdD !== null) vals[kD] = bdD;
+        if (numeroContadorValido(datos[kT]) !== null) vals[kT] = datos[kT];
+    });
+    aplicarEventoContador(uid, vals);
+}
+
+/** Trae de la BD los contadores actuales de las unidades de la lista y los pinta. */
+function refrescarContadoresDesdeServidor() {
+    var ids = [];
+    document.querySelectorAll('#ul_unidades li').forEach(function (li) {
+        if (li.id) ids.push(li.id);
+    });
+    if (!ids.length) return;
+    $.post('/historico/unidades-contadores', { unidad_ids: ids }, function (resp) {
+        if (!resp) return;
+        Object.keys(resp).forEach(function (uid) {
+            try { aplicarContadoresBD(normalizarUnidadId(uid), resp[uid]); } catch (e) {}
+        });
+    }, 'json');
+}
+
 // =========================
 // GRUPOS DE UNIDADES (cooperativas con "Organizar unidades por grupos")
 // =========================
@@ -2127,6 +2161,13 @@ function sincronizarUnidadesAlVolverAlFrente() {
         var _si, _slen = _lisSync.length;
         for (_si = 0; _si < _slen; _si++) {
             if (_lisSync[_si].id) delete unidadesMetaCache[_lisSync[_si].id];
+        }
+
+        /* 0) Si el SSE estuvo cerrado se perdieron tramas de contador: pedirlos a la BD (no bloquea) */
+        if (typeof sse === 'undefined' || !sse) {
+            try {
+                refrescarContadoresDesdeServidor();
+            } catch (e3) {}
         }
 
         /* 1) Pedir meta al servidor de inmediato (lo más visible para el usuario) */
