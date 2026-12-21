@@ -50,6 +50,7 @@ Route::group(['prefix' => 'v2'], function () {
 		Route::post('reportes/pasajeros', 'ReportePasajerosApiController@despachos_v2');
 		Route::post('contadores/resumen', 'ReportePasajerosApiController@contadoresResumen_v2');
 		Route::post('despachos/punto', 'DespachoApiController@getPuntoControl_v2');
+		Route::post('despachos/en-linea', 'DespachoEnLineaApiController@datos_v2');
 		Route::post('puntos-control/buscar', 'PuntoControlApiController@search');
 		Route::post('puntos-control/buscar-json', 'PuntoControlApiController@searchJson');
 		Route::post('puntos-control', 'PuntoControlApiController@store');
@@ -71,5 +72,8 @@ Route::group(['prefix' => 'v2'], function () {
 	});
 
 	Route::post('/recorrido-notify', 'RecorridoController@notify_v2');
+
+	// Público: la app valida su versión antes del login (actualización obligatoria).
+	Route::get('app/version', 'AppVersionApiController@show');
 });
 

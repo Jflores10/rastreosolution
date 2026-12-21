@@ -98,6 +98,7 @@
                       @endif
                       @if(Auth::user()->tipo_usuario->valor=='1' || Auth::user()->tipo_usuario->valor=='2' || Auth::user()->tipo_usuario->valor=='4'  || Auth::user()->tipo_usuario->valor=='5')
                          <li><a href="{{ url('/unidades') }}">Ver listado</a></li>
+                         <li><a href="{{ url('/pasajeros-en-linea') }}">Pasajeros en línea</a></li>
                       @endif
                       @if(Auth::user()->tipo_usuario->valor=='1' || Auth::user()->tipo_usuario->valor=='2')
                         <li><a href="{{ url('/grupos') }}">Grupos</a></li>
@@ -179,6 +180,13 @@
                           <li><a href="{{ route('notification-types.index') }}">Tipos de notificación</a></li>
                         </ul>
                       </li>
+                  @if(Auth::user()->tipo_usuario->valor=='1')
+                  <li><a><i class="fa fa-cogs"></i> Configuraciones <span class="fa fa-chevron-down"></span></a>
+                        <ul class="nav child_menu">
+                          <li><a href="{{ route('configuracion-aplicacion.index') }}">Aplicación</a></li>
+                        </ul>
+                      </li>
+                  @endif
                      <li><a href="{{ url('/conductores') }}"><i class="fa fa-group"></i> Conductores</a>
                       </li>
                       <li><a><i class="fa fa-users"></i> Usuarios <span class="fa fa-chevron-down"></span></a>

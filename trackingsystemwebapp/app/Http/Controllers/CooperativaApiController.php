@@ -144,7 +144,7 @@ class CooperativaApiController extends Controller
 		$cooperativa_id = $request->input('cooperativa_id');
 		$rutas = Ruta::delUsuario(Ruta::where('estado', 'A'))->whereIn('tipo_ruta', ['P', 'I'])
 			->where('cooperativa_id', trim($cooperativa_id))
-			->select('_id', 'puntos_control', 'descripcion')->get();
+			->select('_id', 'puntos_control', 'descripcion', 'color')->get();
 
 		foreach ($rutas as $ruta) {
 			$puntosControl = array();

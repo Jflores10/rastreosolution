@@ -182,6 +182,8 @@ Route::group(['middleware' => ['auth', 'usuario']], function () {
     Route::get('en-linea', 'HomeController@showEnLinea');
     Route::get('despachos-en-linea', 'DespachoEnLineaController@index');
     Route::get('despachos-en-linea/{ruta}/datos', 'DespachoEnLineaController@datos');
+    Route::get('pasajeros-en-linea', 'PasajerosEnLineaController@index');
+    Route::get('pasajeros-en-linea/datos', 'PasajerosEnLineaController@datos');
     Route::get('caja-comun', 'CajaComunController@index');
     Route::get('caja-comun/filtros/{cooperativa}', 'CajaComunController@filtros');
 
@@ -196,6 +198,8 @@ Route::group(['middleware' => ['auth', 'usuario']], function () {
 
     Route::get('/configuracion-notificaciones', 'ConfiguracionNotificacionesController@index')->name('configuracion-notificaciones.index');
     Route::post('/configuracion-notificaciones', 'ConfiguracionNotificacionesController@store')->name('configuracion-notificaciones.store');
+    Route::get('/configuraciones/aplicacion', 'ConfiguracionAppController@index')->name('configuracion-aplicacion.index');
+    Route::post('/configuraciones/aplicacion', 'ConfiguracionAppController@update')->name('configuracion-aplicacion.update');
     Route::get('/notificaciones/devices-tokens', 'DeviceTokenController@index')->name('devices-tokens.index');
     Route::get('notification-types/get/{id}', 'NotificationTypeController@getJson');
     Route::post('notification-types/update', 'NotificationTypeController@updatePost');
