@@ -6459,7 +6459,25 @@ $("#velocimetro").myfunc({divFact:10});
         return icono;
     }
 
-    // Flecha clásica (unidades sin ícono configurado, zoom > 13).
+    // ---- Bus por defecto (unidades sin ícono configurado): el mismo autobu.png de la
+    // vista general, derecho, tratado igual que un ícono configurado (escala con el
+    // zoom y flecha de rumbo según el sentido).
+    var URL_ICONO_BUS_DEFAULT = '{{url("/images/autobu.png")}}';
+    var imagenBusDefault = null; // HTMLImageElement | 'cargando' | 'error'
+
+    function precargarImagenBus() {
+        if (imagenBusDefault) return;
+        imagenBusDefault = 'cargando';
+        var img = new Image();
+        img.onload = function () {
+            imagenBusDefault = img;
+            refrescarIconosUnidades();
+        };
+        img.onerror = function () { imagenBusDefault = 'error'; };
+        img.src = URL_ICONO_BUS_DEFAULT;
+    }
+
+    // Flecha clásica: solo si la imagen del bus no se pudo cargar.
     function iconoFlechaUnidad(sentido, angulo) {
         return {
             path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
@@ -6492,8 +6510,14 @@ $("#velocimetro").myfunc({divFact:10});
                 };
             }
         }
-        // Sin ícono configurado, o mientras carga / si falló.
-        return map.getZoom() <= 13 ? getIconoBusDefault() : iconoFlechaUnidad(sentido, angulo);
+        // Sin ícono configurado, o mientras carga / si falló: el bus por defecto.
+        precargarImagenBus();
+        if (imagenBusDefault && typeof imagenBusDefault === 'object') {
+            var bus = iconoUnidadCompuesto(imagenBusDefault, URL_ICONO_BUS_DEFAULT, sentido, angulo);
+            if (bus) return bus;
+            return getIconoBusDefault();
+        }
+        return imagenBusDefault === 'error' ? iconoFlechaUnidad(sentido, angulo) : getIconoBusDefault();
     }
 
     function refrescarIconosUnidades(soloUrl) {
