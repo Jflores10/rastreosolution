@@ -6342,8 +6342,6 @@ $("#velocimetro").myfunc({divFact:10});
     // Las unidades sin ícono configurado conservan el bus / flecha clásicos.
     // =========================
     var ICONO_BUS_PX = 32; // autobu.png mide 24 px; se muestra un poco más grande
-    var ICONO_UNIDAD_MIN_PX = 26;  // vista general (zoom <= 10)
-    var ICONO_UNIDAD_MAX_PX = 52;  // nivel de calle (zoom >= 18)
     var COLOR_SENTIDO_IDA = '#1E9E4A';
     var COLOR_SENTIDO_RETORNO = '#1565C0';
     var COLOR_SIN_DESPACHO = '#D32F2F';
@@ -6367,17 +6365,53 @@ $("#velocimetro").myfunc({divFact:10});
         return a < 0 ? a + 360 : a;
     }
 
-    // Tamaño (px) del ícono según el zoom: crece de forma continua y en pasos de 2 px.
+    // Tamaño (px) del contenido del ícono según el zoom. Tabla afinada a mano: discreto
+    // en la vista de ciudad y legible a nivel de calle, sin tapar las calles.
+    var TAM_ICONO_POR_ZOOM = { 10: 22, 11: 24, 12: 26, 13: 28, 14: 30, 15: 34, 16: 38, 17: 42, 18: 46, 19: 48, 20: 50 };
     function tamIconoUnidadPorZoom() {
-        var z = (map && map.getZoom) ? map.getZoom() : 13;
+        var z = (map && map.getZoom) ? Math.round(map.getZoom()) : 13;
         if (z == null || isNaN(z)) z = 13;
-        var t = Math.max(0, Math.min(1, (z - 10) / 8));
-        var px = ICONO_UNIDAD_MIN_PX + t * (ICONO_UNIDAD_MAX_PX - ICONO_UNIDAD_MIN_PX);
-        return Math.round(px / 2) * 2;
+        if (z < 10) return 20;
+        if (z > 20) return 52;
+        return TAM_ICONO_POR_ZOOM[z];
     }
 
-    // Dibuja el ícono del tipo (centrado, sin deformar) y la flecha de rumbo que lo
-    // orbita apuntando hacia donde avanza la unidad. Se cachea por combinación.
+    // Recuadro de la parte visible (alfa > 0) de la imagen, en px de la imagen. Las
+    // imágenes suelen traer margen transparente: sin esto la flecha quedaría separada.
+    function recorteVisibleImagen(img) {
+        if (img._recorteVisible) return img._recorteVisible;
+        var iw = img.naturalWidth || img.width || 1;
+        var ih = img.naturalHeight || img.height || 1;
+        var rec = { x: 0, y: 0, w: iw, h: ih };
+        try {
+            var cv = document.createElement('canvas');
+            cv.width = iw;
+            cv.height = ih;
+            var cx = cv.getContext('2d');
+            cx.drawImage(img, 0, 0);
+            var data = cx.getImageData(0, 0, iw, ih).data;
+            var minX = iw, minY = ih, maxX = -1, maxY = -1;
+            for (var y = 0; y < ih; y++) {
+                for (var x = 0; x < iw; x++) {
+                    if (data[(y * iw + x) * 4 + 3] > 24) {
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+                }
+            }
+            if (maxX >= minX && maxY >= minY) {
+                rec = { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+            }
+        } catch (e) { /* imagen de otro origen: se usa la imagen completa */ }
+        img._recorteVisible = rec;
+        return rec;
+    }
+
+    // Dibuja el ícono (su parte visible centrada en la posición, sin deformar) y una
+    // flecha pegada a su borde que apunta hacia donde avanza la unidad, como parte
+    // del mismo ícono. Se cachea por imagen, tamaño, color y rumbo (cada 5°).
     function iconoUnidadCompuesto(img, url, sentido, angulo) {
         var px = tamIconoUnidadPorZoom();
         var color = colorSentidoUnidad(sentido);
@@ -6385,9 +6419,14 @@ $("#velocimetro").myfunc({divFact:10});
         var key = url + '|' + px + '|' + color + '|' + (ang === null ? 'x' : ang);
         if (iconosUnidadCompuestos[key]) return iconosUnidadCompuestos[key];
 
-        var largoFlecha = Math.max(9, Math.round(px * 0.30));
-        var radio = px / 2 + 1;                       // la flecha arranca junto al borde del ícono
-        var S = Math.ceil(2 * (radio + largoFlecha + 3));
+        var rec = recorteVisibleImagen(img);
+        var iw = img.naturalWidth || img.width || rec.w;
+        var ih = img.naturalHeight || img.height || rec.h;
+        var k = px / Math.max(rec.w, rec.h);
+        var mw = rec.w * k / 2, mh = rec.h * k / 2;   // medio ancho / medio alto visibles
+
+        var largoFlecha = Math.max(8, Math.round(px * 0.34));
+        var S = Math.ceil(2 * (Math.sqrt(mw * mw + mh * mh) + largoFlecha + 3));
         var dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
         var canvas = document.createElement('canvas');
         canvas.width = Math.ceil(S * dpr);
@@ -6399,39 +6438,38 @@ $("#velocimetro").myfunc({divFact:10});
         ctx.imageSmoothingQuality = 'high';
         var c = S / 2;
 
-        // Ícono del tipo, encajado en un cuadro de px × px con sombra suave.
-        var iw = img.naturalWidth || img.width || px;
-        var ih = img.naturalHeight || img.height || px;
-        var k = Math.min(px / iw, px / ih);
-        var w = iw * k, h = ih * k;
         ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,0.35)';
+        ctx.shadowColor = 'rgba(0,0,0,0.30)';
         ctx.shadowBlur = 3;
         ctx.shadowOffsetY = 1;
-        ctx.drawImage(img, c - w / 2, c - h / 2, w, h);
+        ctx.drawImage(img, c - (rec.x + rec.w / 2) * k, c - (rec.y + rec.h / 2) * k, iw * k, ih * k);
         ctx.restore();
 
-        // Flecha de rumbo (punta hacia afuera, base con muesca), borde blanco.
         if (ang !== null) {
-            var mitad = largoFlecha * 0.62;
-            var base = -radio, punta = -(radio + largoFlecha);
+            // Distancia del centro al borde visible en la dirección del rumbo.
+            var rad = ang * Math.PI / 180;
+            var sx = Math.abs(Math.sin(rad)), sy = Math.abs(Math.cos(rad));
+            var borde = Math.min(sx > 1e-6 ? mw / sx : Infinity, sy > 1e-6 ? mh / sy : Infinity);
+            var base = -(borde - 1.5);                 // la base monta un poco sobre el ícono
+            var punta = base - largoFlecha;
+            var mitad = largoFlecha * 0.70;
             ctx.save();
             ctx.translate(c, c);
-            ctx.rotate(ang * Math.PI / 180);
+            ctx.rotate(rad);
             ctx.beginPath();
             ctx.moveTo(0, punta);
-            ctx.lineTo(mitad, base);
-            ctx.lineTo(0, base - largoFlecha * 0.28);
-            ctx.lineTo(-mitad, base);
+            ctx.lineTo(mitad, base + largoFlecha * 0.12);
+            ctx.lineTo(0, base - largoFlecha * 0.10);
+            ctx.lineTo(-mitad, base + largoFlecha * 0.12);
             ctx.closePath();
             ctx.lineJoin = 'round';
-            ctx.shadowColor = 'rgba(0,0,0,0.40)';
+            ctx.shadowColor = 'rgba(0,0,0,0.35)';
             ctx.shadowBlur = 2;
             ctx.shadowOffsetY = 1;
             ctx.fillStyle = color;
             ctx.fill();
             ctx.shadowColor = 'transparent';
-            ctx.lineWidth = 1.5;
+            ctx.lineWidth = Math.max(1.2, px / 28);
             ctx.strokeStyle = '#FFFFFF';
             ctx.stroke();
             ctx.restore();
@@ -6452,7 +6490,7 @@ $("#velocimetro").myfunc({divFact:10});
             url: dataUrl,
             scaledSize: new google.maps.Size(S, S),
             anchor: new google.maps.Point(S / 2, S / 2),
-            labelOrigin: new google.maps.Point(S / 2, S + 6)
+            labelOrigin: new google.maps.Point(S / 2, S / 2 + mh + largoFlecha + 8)
         };
         iconosUnidadCompuestos[key] = icono;
         iconosUnidadCompuestosTotal++;
