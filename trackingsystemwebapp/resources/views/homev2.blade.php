@@ -6443,10 +6443,11 @@ $("#velocimetro").myfunc({divFact:10});
         return Math.min(ax > 1e-6 ? mw / ax : Infinity, ay > 1e-6 ? mh / ay : Infinity);
     }
 
-    // Dibuja el ícono (su parte visible centrada en la posición, sin deformar) con una
-    // flecha que sale de su contorno hacia donde avanza la unidad. La flecha se pinta
-    // por debajo del ícono, así su base queda oculta tras el vehículo y se ve como
-    // parte de él. Se cachea por imagen, tamaño, color y rumbo (cada 5°).
+    // Dibuja el ícono como en la app: el vehículo (vista lateral, frente a la derecha
+    // en la imagen) gira según el rumbo y lleva una flecha en su frente que indica
+    // hacia dónde avanza. Al ir hacia el oeste se refleja para no quedar de cabeza.
+    // La flecha se pinta por debajo y su base queda oculta tras el vehículo, así se
+    // ve como parte del mismo ícono. Se cachea por imagen, tamaño, color y rumbo (5°).
     function iconoUnidadCompuesto(img, url, sentido, angulo) {
         var px = tamIconoUnidadPorZoom();
         var color = colorSentidoUnidad(sentido);
@@ -6461,8 +6462,8 @@ $("#velocimetro").myfunc({divFact:10});
         var mw = sil.w * k / 2, mh = sil.h * k / 2;   // medio ancho / medio alto visibles
 
         var largoFlecha = Math.max(7, Math.round(px * 0.30));
-        var media = largoFlecha * 0.55;               // media base de la flecha
-        var visible = largoFlecha * 0.62;             // parte de la flecha fuera del vehículo
+        var media = Math.min(largoFlecha * 0.58, Math.max(3, mh * 0.85)); // media base
+        var visible = largoFlecha * 0.65;             // parte de la flecha delante del frente
         var S = Math.ceil(2 * (Math.sqrt(mw * mw + mh * mh) + visible + 3));
         var dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
         var canvas = document.createElement('canvas');
@@ -6474,23 +6475,21 @@ $("#velocimetro").myfunc({divFact:10});
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
         var c = S / 2;
-        var abajo = mh; // hasta dónde llega el dibujo bajo el centro (para la placa)
 
-        // 1) Flecha (debajo). La punta queda `visible` px fuera del contorno.
+        var giro = 0; // radianes; 0 = la imagen tal cual (frente al este)
+        ctx.translate(c, c);
         if (ang !== null) {
-            var rad = ang * Math.PI / 180;
-            var ux = Math.sin(rad), uy = -Math.cos(rad);  // 0° = norte, horario
-            var borde = alcanceSilueta(sil, k, ux, uy, media);
-            var punta = borde + visible;
+            giro = (ang - 90) * Math.PI / 180;
+            ctx.rotate(giro);
+            if (ang > 180) ctx.scale(1, -1);
+            // 1) Flecha (debajo), en el frente del vehículo (eje +x de la imagen).
+            var frente = alcanceSilueta(sil, k, 1, 0, media);
+            var punta = frente + visible;
             var base = punta - largoFlecha;
-            abajo = Math.max(mh, punta * Math.max(0, uy) + media * Math.abs(ux));
-            ctx.save();
-            ctx.translate(c, c);
-            ctx.rotate(rad);
             ctx.beginPath();
-            ctx.moveTo(0, -punta);
-            ctx.lineTo(media, -base);
-            ctx.lineTo(-media, -base);
+            ctx.moveTo(punta, 0);
+            ctx.lineTo(base, -media);
+            ctx.lineTo(base, media);
             ctx.closePath();
             ctx.lineJoin = 'round';
             ctx.fillStyle = color;
@@ -6498,16 +6497,22 @@ $("#velocimetro").myfunc({divFact:10});
             ctx.lineWidth = Math.max(1.2, px / 30);
             ctx.strokeStyle = '#FFFFFF';
             ctx.stroke();
-            ctx.restore();
         }
 
-        // 2) Ícono encima, con sombra suave para despegarlo del mapa.
+        // 2) Vehículo encima, con sombra suave para despegarlo del mapa.
         ctx.save();
         ctx.shadowColor = 'rgba(0,0,0,0.30)';
         ctx.shadowBlur = 3;
         ctx.shadowOffsetY = 1;
-        ctx.drawImage(img, c - (sil.x + sil.w / 2) * k, c - (sil.y + sil.h / 2) * k, iw * k, ih * k);
+        ctx.drawImage(img, -(sil.x + sil.w / 2) * k, -(sil.y + sil.h / 2) * k, iw * k, ih * k);
         ctx.restore();
+
+        // Hasta dónde llega el dibujo bajo el centro, para colocar la placa debajo.
+        var abajo = Math.abs(mw * Math.sin(giro)) + Math.abs(mh * Math.cos(giro));
+        if (ang !== null) {
+            var haciaAbajo = -Math.cos(ang * Math.PI / 180); // componente vertical del rumbo (pantalla)
+            if (haciaAbajo > 0) abajo = Math.max(abajo, (mw + visible) * haciaAbajo);
+        }
 
         var dataUrl;
         try {
@@ -6532,8 +6537,8 @@ $("#velocimetro").myfunc({divFact:10});
     }
 
     // ---- Bus por defecto (unidades sin ícono configurado): el mismo autobu.png de la
-    // vista general, derecho, tratado igual que un ícono configurado (escala con el
-    // zoom y flecha de rumbo según el sentido).
+    // vista general, tratado igual que un ícono configurado (escala con el zoom, gira
+    // según el rumbo y lleva la flecha del sentido en su frente).
     var URL_ICONO_BUS_DEFAULT = '{{url("/images/autobu.png")}}';
     var imagenBusDefault = null; // HTMLImageElement | 'cargando' | 'error'
 
