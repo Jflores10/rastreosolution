@@ -6376,24 +6376,30 @@ $("#velocimetro").myfunc({divFact:10});
         return TAM_ICONO_POR_ZOOM[z];
     }
 
-    // Recuadro de la parte visible (alfa > 0) de la imagen, en px de la imagen. Las
-    // imágenes suelen traer margen transparente: sin esto la flecha quedaría separada.
-    function recorteVisibleImagen(img) {
-        if (img._recorteVisible) return img._recorteVisible;
+    // Silueta de la imagen: recuadro de la parte visible (alfa > 0) y una muestra de
+    // sus píxeles opacos, relativos al centro de ese recuadro (en px de la imagen).
+    // Sirve para pegar la flecha al contorno real del vehículo y no a su cuadro.
+    var SILUETA_MAX_LADO = 64;
+    function siluetaImagen(img) {
+        if (img._silueta) return img._silueta;
         var iw = img.naturalWidth || img.width || 1;
         var ih = img.naturalHeight || img.height || 1;
-        var rec = { x: 0, y: 0, w: iw, h: ih };
+        var sil = { x: 0, y: 0, w: iw, h: ih, puntos: null };
         try {
+            var f = Math.min(1, SILUETA_MAX_LADO / Math.max(iw, ih));
+            var mw = Math.max(1, Math.round(iw * f)), mh = Math.max(1, Math.round(ih * f));
             var cv = document.createElement('canvas');
-            cv.width = iw;
-            cv.height = ih;
+            cv.width = mw;
+            cv.height = mh;
             var cx = cv.getContext('2d');
-            cx.drawImage(img, 0, 0);
-            var data = cx.getImageData(0, 0, iw, ih).data;
-            var minX = iw, minY = ih, maxX = -1, maxY = -1;
-            for (var y = 0; y < ih; y++) {
-                for (var x = 0; x < iw; x++) {
-                    if (data[(y * iw + x) * 4 + 3] > 24) {
+            cx.drawImage(img, 0, 0, mw, mh);
+            var data = cx.getImageData(0, 0, mw, mh).data;
+            var opacos = [];
+            var minX = mw, minY = mh, maxX = -1, maxY = -1;
+            for (var y = 0; y < mh; y++) {
+                for (var x = 0; x < mw; x++) {
+                    if (data[(y * mw + x) * 4 + 3] > 40) {
+                        opacos.push(x, y);
                         if (x < minX) minX = x;
                         if (x > maxX) maxX = x;
                         if (y < minY) minY = y;
@@ -6402,16 +6408,45 @@ $("#velocimetro").myfunc({divFact:10});
                 }
             }
             if (maxX >= minX && maxY >= minY) {
-                rec = { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+                var sx = iw / mw, sy = ih / mh;
+                sil.x = minX * sx;
+                sil.y = minY * sy;
+                sil.w = (maxX - minX + 1) * sx;
+                sil.h = (maxY - minY + 1) * sy;
+                var ccx = sil.x + sil.w / 2, ccy = sil.y + sil.h / 2;
+                sil.puntos = [];
+                for (var i = 0; i < opacos.length; i += 2) {
+                    // Centro del píxel de la máscara, en px de la imagen.
+                    sil.puntos.push((opacos[i] + 0.5) * sx - ccx, (opacos[i + 1] + 0.5) * sy - ccy);
+                }
             }
-        } catch (e) { /* imagen de otro origen: se usa la imagen completa */ }
-        img._recorteVisible = rec;
-        return rec;
+        } catch (e) { /* imagen de otro origen: se usa el cuadro completo */ }
+        img._silueta = sil;
+        return sil;
     }
 
-    // Dibuja el ícono (su parte visible centrada en la posición, sin deformar) y una
-    // flecha pegada a su borde que apunta hacia donde avanza la unidad, como parte
-    // del mismo ícono. Se cachea por imagen, tamaño, color y rumbo (cada 5°).
+    // Hasta dónde llega la silueta en la dirección (ux, uy) dentro de una franja de
+    // ±media de ancho, en px de pantalla (k = escala imagen → pantalla).
+    function alcanceSilueta(sil, k, ux, uy, media) {
+        if (sil.puntos && sil.puntos.length) {
+            var mejor = -Infinity, p = sil.puntos;
+            for (var i = 0; i < p.length; i += 2) {
+                var px = p[i] * k, py = p[i + 1] * k;
+                if (Math.abs(px * -uy + py * ux) > media) continue;
+                var d = px * ux + py * uy;
+                if (d > mejor) mejor = d;
+            }
+            if (mejor > -Infinity) return mejor;
+        }
+        var mw = sil.w * k / 2, mh = sil.h * k / 2;
+        var ax = Math.abs(ux), ay = Math.abs(uy);
+        return Math.min(ax > 1e-6 ? mw / ax : Infinity, ay > 1e-6 ? mh / ay : Infinity);
+    }
+
+    // Dibuja el ícono (su parte visible centrada en la posición, sin deformar) con una
+    // flecha que sale de su contorno hacia donde avanza la unidad. La flecha se pinta
+    // por debajo del ícono, así su base queda oculta tras el vehículo y se ve como
+    // parte de él. Se cachea por imagen, tamaño, color y rumbo (cada 5°).
     function iconoUnidadCompuesto(img, url, sentido, angulo) {
         var px = tamIconoUnidadPorZoom();
         var color = colorSentidoUnidad(sentido);
@@ -6419,14 +6454,16 @@ $("#velocimetro").myfunc({divFact:10});
         var key = url + '|' + px + '|' + color + '|' + (ang === null ? 'x' : ang);
         if (iconosUnidadCompuestos[key]) return iconosUnidadCompuestos[key];
 
-        var rec = recorteVisibleImagen(img);
-        var iw = img.naturalWidth || img.width || rec.w;
-        var ih = img.naturalHeight || img.height || rec.h;
-        var k = px / Math.max(rec.w, rec.h);
-        var mw = rec.w * k / 2, mh = rec.h * k / 2;   // medio ancho / medio alto visibles
+        var sil = siluetaImagen(img);
+        var iw = img.naturalWidth || img.width || sil.w;
+        var ih = img.naturalHeight || img.height || sil.h;
+        var k = px / Math.max(sil.w, sil.h);
+        var mw = sil.w * k / 2, mh = sil.h * k / 2;   // medio ancho / medio alto visibles
 
-        var largoFlecha = Math.max(8, Math.round(px * 0.34));
-        var S = Math.ceil(2 * (Math.sqrt(mw * mw + mh * mh) + largoFlecha + 3));
+        var largoFlecha = Math.max(7, Math.round(px * 0.30));
+        var media = largoFlecha * 0.55;               // media base de la flecha
+        var visible = largoFlecha * 0.62;             // parte de la flecha fuera del vehículo
+        var S = Math.ceil(2 * (Math.sqrt(mw * mw + mh * mh) + visible + 3));
         var dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
         var canvas = document.createElement('canvas');
         canvas.width = Math.ceil(S * dpr);
@@ -6437,43 +6474,40 @@ $("#velocimetro").myfunc({divFact:10});
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
         var c = S / 2;
+        var abajo = mh; // hasta dónde llega el dibujo bajo el centro (para la placa)
 
-        ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,0.30)';
-        ctx.shadowBlur = 3;
-        ctx.shadowOffsetY = 1;
-        ctx.drawImage(img, c - (rec.x + rec.w / 2) * k, c - (rec.y + rec.h / 2) * k, iw * k, ih * k);
-        ctx.restore();
-
+        // 1) Flecha (debajo). La punta queda `visible` px fuera del contorno.
         if (ang !== null) {
-            // Distancia del centro al borde visible en la dirección del rumbo.
             var rad = ang * Math.PI / 180;
-            var sx = Math.abs(Math.sin(rad)), sy = Math.abs(Math.cos(rad));
-            var borde = Math.min(sx > 1e-6 ? mw / sx : Infinity, sy > 1e-6 ? mh / sy : Infinity);
-            var base = -(borde - 1.5);                 // la base monta un poco sobre el ícono
-            var punta = base - largoFlecha;
-            var mitad = largoFlecha * 0.70;
+            var ux = Math.sin(rad), uy = -Math.cos(rad);  // 0° = norte, horario
+            var borde = alcanceSilueta(sil, k, ux, uy, media);
+            var punta = borde + visible;
+            var base = punta - largoFlecha;
+            abajo = Math.max(mh, punta * Math.max(0, uy) + media * Math.abs(ux));
             ctx.save();
             ctx.translate(c, c);
             ctx.rotate(rad);
             ctx.beginPath();
-            ctx.moveTo(0, punta);
-            ctx.lineTo(mitad, base + largoFlecha * 0.12);
-            ctx.lineTo(0, base - largoFlecha * 0.10);
-            ctx.lineTo(-mitad, base + largoFlecha * 0.12);
+            ctx.moveTo(0, -punta);
+            ctx.lineTo(media, -base);
+            ctx.lineTo(-media, -base);
             ctx.closePath();
             ctx.lineJoin = 'round';
-            ctx.shadowColor = 'rgba(0,0,0,0.35)';
-            ctx.shadowBlur = 2;
-            ctx.shadowOffsetY = 1;
             ctx.fillStyle = color;
             ctx.fill();
-            ctx.shadowColor = 'transparent';
-            ctx.lineWidth = Math.max(1.2, px / 28);
+            ctx.lineWidth = Math.max(1.2, px / 30);
             ctx.strokeStyle = '#FFFFFF';
             ctx.stroke();
             ctx.restore();
         }
+
+        // 2) Ícono encima, con sombra suave para despegarlo del mapa.
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.30)';
+        ctx.shadowBlur = 3;
+        ctx.shadowOffsetY = 1;
+        ctx.drawImage(img, c - (sil.x + sil.w / 2) * k, c - (sil.y + sil.h / 2) * k, iw * k, ih * k);
+        ctx.restore();
 
         var dataUrl;
         try {
@@ -6490,7 +6524,7 @@ $("#velocimetro").myfunc({divFact:10});
             url: dataUrl,
             scaledSize: new google.maps.Size(S, S),
             anchor: new google.maps.Point(S / 2, S / 2),
-            labelOrigin: new google.maps.Point(S / 2, S / 2 + mh + largoFlecha + 8)
+            labelOrigin: new google.maps.Point(S / 2, S / 2 + abajo + 8)
         };
         iconosUnidadCompuestos[key] = icono;
         iconosUnidadCompuestosTotal++;
