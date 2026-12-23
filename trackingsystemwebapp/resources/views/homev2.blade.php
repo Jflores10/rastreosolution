@@ -6461,9 +6461,9 @@ $("#velocimetro").myfunc({divFact:10});
         var k = px / Math.max(sil.w, sil.h);
         var mw = sil.w * k / 2, mh = sil.h * k / 2;   // medio ancho / medio alto visibles
 
-        var largoFlecha = Math.max(7, Math.round(px * 0.30));
-        var media = Math.min(largoFlecha * 0.58, Math.max(3, mh * 0.85)); // media base
-        var visible = largoFlecha * 0.65;             // parte de la flecha delante del frente
+        var largoFlecha = Math.max(9, Math.round(px * 0.40));
+        var media = Math.min(largoFlecha * 0.60, Math.max(4, mh * 1.05)); // media base
+        var visible = largoFlecha * 0.70;             // parte de la flecha delante del frente
         var S = Math.ceil(2 * (Math.sqrt(mw * mw + mh * mh) + visible + 3));
         var dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
         var canvas = document.createElement('canvas');
