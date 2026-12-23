@@ -2497,6 +2497,12 @@ function conectarSSE(coopId) {
                 li.currentU.sentido = data.nuevo_sentido;
                 updateUnidadInList(li.currentU);
             }
+            // Color de la flecha del marcador: verde IDA, azul RETORNO, rojo sin despacho.
+            const mkSentido = getMarkerById(data.unidad_id);
+            if (mkSentido) {
+                mkSentido.sentido = data.nuevo_sentido;
+                mkSentido.setIcon(iconoMarcadorUnidad(mkSentido.getTitle(), mkSentido.sentido, mkSentido.angulo));
+            }
         } catch (e) {}
     });
 
@@ -4791,39 +4797,9 @@ $("#velocimetro").myfunc({divFact:10});
             strokeWeight: 2
         });
 
-        var icono_flecha;
-        var ii, jj;
-        var colorFlecha = 'red';
-
         map.addListener('zoom_changed', function() {
-            if (map.getZoom() <= 13) {
-                for (ii = 0; ii < array_marcador.length; ii++)
-                    array_marcador[ii].setIcon(getIconoBusUnidad(array_marcador[ii].getTitle()));
-            } else {
-                if (map.getZoom() > 13) {
-                    for (ii = 0; ii < array_marcador.length; ii++) {
-                        if (array_marcador[ii].sentido === 'i' || array_marcador[ii].sentido === 'r') {
-                            colorFlecha = (array_marcador[ii].sentido === 'r') ? '#0022AB' : '#00AA88';
-                        }
-                        for (jj = 0; jj < array_marcador_angulos.length; jj++) {
-                            if (array_marcador_angulos[jj].indice == ii) {
-                                icono_flecha = {
-                                    path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
-                                    scale: 3,
-                                    fillColor: colorFlecha,
-                                    fillOpacity: 1.0,
-                                    strokeColor: '#000000',
-                                    strokeOpacity: 1.0,
-                                    strokeWeight: 1.0,
-                                    rotation: array_marcador_angulos[jj].rotacion,
-                                    labelOrigin: new google.maps.Point(1, 10)
-                                };
-                            }
-                        }
-                        array_marcador[ii].setIcon(icono_flecha);
-                    }
-                }
-            }
+            // Cada unidad conserva su ícono configurado y se reescala al nuevo zoom.
+            refrescarIconosUnidades();
 
             if (map.getZoom() >= 15 && map.getZoom() < 18) {
                 polyline.setOptions({ strokeWeight: 13 });
@@ -6360,12 +6336,173 @@ $("#velocimetro").myfunc({divFact:10});
 
 
     // =========================
-    // ÍCONO DE MAPA POR TIPO DE UNIDAD (reemplaza al bus en zoom <= 13)
+    // ÍCONO DE MAPA POR TIPO DE UNIDAD
+    // Se muestra en todos los niveles de zoom, con tamaño según el zoom y una
+    // flecha de rumbo al frente: verde IDA, azul RETORNO, roja sin despacho.
+    // Las unidades sin ícono configurado conservan el bus / flecha clásicos.
     // =========================
-    var ICONO_UNIDAD_PX = 34;
     var ICONO_BUS_PX = 32; // autobu.png mide 24 px; se muestra un poco más grande
-    var iconosMapaCache = {};  // icono_mapa_url -> objeto icon de Google Maps | 'cargando' | 'error'
+    var ICONO_UNIDAD_MIN_PX = 26;  // vista general (zoom <= 10)
+    var ICONO_UNIDAD_MAX_PX = 52;  // nivel de calle (zoom >= 18)
+    var COLOR_SENTIDO_IDA = '#1E9E4A';
+    var COLOR_SENTIDO_RETORNO = '#1565C0';
+    var COLOR_SIN_DESPACHO = '#D32F2F';
+    var iconosMapaCache = {};  // icono_mapa_url -> HTMLImageElement | 'cargando' | 'error'
+    var iconosUnidadCompuestos = {}; // url|px|color|ángulo -> objeto icon de Google Maps
+    var iconosUnidadCompuestosTotal = 0;
     var iconoBusDefault = null;
+
+    function colorSentidoUnidad(sentido) {
+        var s = (sentido == null || sentido === false) ? '' : String(sentido).trim().toLowerCase();
+        if (s === 'i' || s.indexOf('ida') === 0) return COLOR_SENTIDO_IDA;
+        if (s === 'r' || s.indexOf('ret') === 0) return COLOR_SENTIDO_RETORNO;
+        return COLOR_SIN_DESPACHO;
+    }
+
+    // Rumbo en grados (0 = norte, horario) redondeado a 5° para reutilizar íconos; null si no hay.
+    function normalizarAnguloUnidad(angulo) {
+        var a = parseFloat(angulo);
+        if (isNaN(a)) return null;
+        a = Math.round(a / 5) * 5 % 360;
+        return a < 0 ? a + 360 : a;
+    }
+
+    // Tamaño (px) del ícono según el zoom: crece de forma continua y en pasos de 2 px.
+    function tamIconoUnidadPorZoom() {
+        var z = (map && map.getZoom) ? map.getZoom() : 13;
+        if (z == null || isNaN(z)) z = 13;
+        var t = Math.max(0, Math.min(1, (z - 10) / 8));
+        var px = ICONO_UNIDAD_MIN_PX + t * (ICONO_UNIDAD_MAX_PX - ICONO_UNIDAD_MIN_PX);
+        return Math.round(px / 2) * 2;
+    }
+
+    // Dibuja el ícono del tipo (centrado, sin deformar) y la flecha de rumbo que lo
+    // orbita apuntando hacia donde avanza la unidad. Se cachea por combinación.
+    function iconoUnidadCompuesto(img, url, sentido, angulo) {
+        var px = tamIconoUnidadPorZoom();
+        var color = colorSentidoUnidad(sentido);
+        var ang = normalizarAnguloUnidad(angulo);
+        var key = url + '|' + px + '|' + color + '|' + (ang === null ? 'x' : ang);
+        if (iconosUnidadCompuestos[key]) return iconosUnidadCompuestos[key];
+
+        var largoFlecha = Math.max(9, Math.round(px * 0.30));
+        var radio = px / 2 + 1;                       // la flecha arranca junto al borde del ícono
+        var S = Math.ceil(2 * (radio + largoFlecha + 3));
+        var dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(S * dpr);
+        canvas.height = Math.ceil(S * dpr);
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.scale(dpr, dpr);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        var c = S / 2;
+
+        // Ícono del tipo, encajado en un cuadro de px × px con sombra suave.
+        var iw = img.naturalWidth || img.width || px;
+        var ih = img.naturalHeight || img.height || px;
+        var k = Math.min(px / iw, px / ih);
+        var w = iw * k, h = ih * k;
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.35)';
+        ctx.shadowBlur = 3;
+        ctx.shadowOffsetY = 1;
+        ctx.drawImage(img, c - w / 2, c - h / 2, w, h);
+        ctx.restore();
+
+        // Flecha de rumbo (punta hacia afuera, base con muesca), borde blanco.
+        if (ang !== null) {
+            var mitad = largoFlecha * 0.62;
+            var base = -radio, punta = -(radio + largoFlecha);
+            ctx.save();
+            ctx.translate(c, c);
+            ctx.rotate(ang * Math.PI / 180);
+            ctx.beginPath();
+            ctx.moveTo(0, punta);
+            ctx.lineTo(mitad, base);
+            ctx.lineTo(0, base - largoFlecha * 0.28);
+            ctx.lineTo(-mitad, base);
+            ctx.closePath();
+            ctx.lineJoin = 'round';
+            ctx.shadowColor = 'rgba(0,0,0,0.40)';
+            ctx.shadowBlur = 2;
+            ctx.shadowOffsetY = 1;
+            ctx.fillStyle = color;
+            ctx.fill();
+            ctx.shadowColor = 'transparent';
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        var dataUrl;
+        try {
+            dataUrl = canvas.toDataURL('image/png');
+        } catch (e) {
+            return null; // imagen de otro origen sin CORS: se usa el ícono simple
+        }
+        // Evita crecer sin límite en sesiones largas.
+        if (iconosUnidadCompuestosTotal > 3000) {
+            iconosUnidadCompuestos = {};
+            iconosUnidadCompuestosTotal = 0;
+        }
+        var icono = {
+            url: dataUrl,
+            scaledSize: new google.maps.Size(S, S),
+            anchor: new google.maps.Point(S / 2, S / 2),
+            labelOrigin: new google.maps.Point(S / 2, S + 6)
+        };
+        iconosUnidadCompuestos[key] = icono;
+        iconosUnidadCompuestosTotal++;
+        return icono;
+    }
+
+    // Flecha clásica (unidades sin ícono configurado, zoom > 13).
+    function iconoFlechaUnidad(sentido, angulo) {
+        return {
+            path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+            scale: 3,
+            fillColor: colorSentidoUnidad(sentido),
+            fillOpacity: 1.0,
+            strokeColor: '#000000',
+            strokeOpacity: 1.0,
+            strokeWeight: 1.0,
+            rotation: parseFloat(angulo) || 0,
+            labelOrigin: new google.maps.Point(1, 10)
+        };
+    }
+
+    // Ícono del marcador de una unidad para el zoom actual.
+    function iconoMarcadorUnidad(id, sentido, angulo) {
+        var url = urlIconoMapaUnidad(id);
+        if (url) {
+            precargarIconoUnidad(url);
+            var img = iconosMapaCache[url];
+            if (img && typeof img === 'object') {
+                var compuesto = iconoUnidadCompuesto(img, url, sentido, angulo);
+                if (compuesto) return compuesto;
+                var px = tamIconoUnidadPorZoom();
+                return {
+                    url: url,
+                    scaledSize: new google.maps.Size(px, px),
+                    anchor: new google.maps.Point(px / 2, px / 2),
+                    labelOrigin: new google.maps.Point(px / 2, px + 10)
+                };
+            }
+        }
+        // Sin ícono configurado, o mientras carga / si falló.
+        return map.getZoom() <= 13 ? getIconoBusDefault() : iconoFlechaUnidad(sentido, angulo);
+    }
+
+    function refrescarIconosUnidades(soloUrl) {
+        for (var i = 0; i < array_marcador.length; i++) {
+            var mk = array_marcador[i];
+            if (soloUrl && urlIconoMapaUnidad(mk.getTitle()) !== soloUrl) continue;
+            mk.setIcon(iconoMarcadorUnidad(mk.getTitle(), mk.sentido, mk.angulo));
+        }
+    }
 
     function getIconoBusDefault() {
         if (iconoBusDefault === null) {
@@ -6395,18 +6532,8 @@ $("#velocimetro").myfunc({divFact:10});
         iconosMapaCache[url] = 'cargando';
         var img = new Image();
         img.onload = function () {
-            iconosMapaCache[url] = {
-                url: url,
-                scaledSize: new google.maps.Size(ICONO_UNIDAD_PX, ICONO_UNIDAD_PX),
-                anchor: new google.maps.Point(ICONO_UNIDAD_PX / 2, ICONO_UNIDAD_PX),
-                labelOrigin: new google.maps.Point(ICONO_UNIDAD_PX / 2, ICONO_UNIDAD_PX + 10)
-            };
-            if (map.getZoom() <= 13) {
-                for (var i = 0; i < array_marcador.length; i++) {
-                    if (urlIconoMapaUnidad(array_marcador[i].getTitle()) === url)
-                        array_marcador[i].setIcon(iconosMapaCache[url]);
-                }
-            }
+            iconosMapaCache[url] = img;
+            refrescarIconosUnidades(url);
         };
         img.onerror = function () {
             iconosMapaCache[url] = 'error';
@@ -6414,21 +6541,10 @@ $("#velocimetro").myfunc({divFact:10});
         img.src = url;
     }
 
-    function getIconoBusUnidad(id) {
-        var url = urlIconoMapaUnidad(id);
-        if (url) precargarIconoUnidad(url);
-        var icono = url ? iconosMapaCache[url] : null;
-        return (icono && typeof icono === 'object') ? icono : getIconoBusDefault();
-    }
-
     function addMarker(html, latitude, longitude, id, angulo, placa,velocidad, sentido = false)
     {
         var icon;
         var mk;
-        var colorFlecha='red';
-        if (sentido === 'i' || sentido === 'r') {
-            colorFlecha = (sentido === 'r') ? '#0022AB' : '#1FA463';
-        }
         if (zoomUnidad)
         {
             if(id == zoomUnidadID){
@@ -6437,20 +6553,7 @@ $("#velocimetro").myfunc({divFact:10});
                     array_marcador[i].setMap(null);
                 }
                 
-                if(map.getZoom()<=13 )
-                    icon = getIconoBusUnidad(id);
-                else
-                    icon = {
-                        path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
-                        scale: 3,
-                        fillColor: colorFlecha, 
-                        fillOpacity: 1.0,   
-                        strokeColor: '#000000',  
-                        strokeOpacity: 1.0,
-                        strokeWeight: 1.0,
-                        rotation:angulo,
-                        labelOrigin: new google.maps.Point(1, 10)
-                    };
+                icon = iconoMarcadorUnidad(id, sentido, angulo);
 
                mk = new google.maps.Marker({
                     position : { lat: parseFloat(latitude), lng : parseFloat(longitude) },
@@ -6460,8 +6563,9 @@ $("#velocimetro").myfunc({divFact:10});
                     title : id,
                     animation : google.maps.Animation.DROP
                 });
-                mk.sentido = sentido;         
-                
+                mk.sentido = sentido;
+                mk.angulo = angulo;
+
                 array_marcador.push(mk);
 
                 console.log('se puso el marcador');
@@ -6491,20 +6595,7 @@ $("#velocimetro").myfunc({divFact:10});
         }else{
 
             mk = getMarkerById(id);
-            if(map.getZoom()<=13)
-                icon = getIconoBusUnidad(id);
-            else
-                icon = {
-                    path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
-                    scale: 3,
-                    fillColor: colorFlecha, 
-                    fillOpacity: 1.0,   
-                    strokeColor: '#000000',  
-                    strokeOpacity: 1.0,
-                    strokeWeight: 1.0,
-                    rotation:angulo,
-                    labelOrigin: new google.maps.Point(1, 10)
-                };
+            icon = iconoMarcadorUnidad(id, sentido, angulo);
             if (mk != null)
             {
                 mk.setPosition({ lat: parseFloat(latitude), lng: parseFloat(longitude)});
@@ -6523,6 +6614,9 @@ $("#velocimetro").myfunc({divFact:10});
                 });
                 array_marcador.push(mk);
             }
+            // El zoom vuelve a dibujar el ícono con estos datos.
+            mk.sentido = sentido;
+            mk.angulo = angulo;
 
             google.maps.event.clearInstanceListeners(mk);
             var indice_actual=array_marcador.length-1;
