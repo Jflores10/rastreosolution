@@ -151,6 +151,8 @@
                           <li><a href="{{ url('/reportes') }}">Reportes de despachos</a></li>
                           <li><a href="{{ url('/despachos-en-linea') }}">Despachos en línea</a></li>
                           <li><a href="{{ url('/caja-comun') }}">Caja Común</a></li>
+                          <li><a href="{{ url('/dias-trabajados') }}">Días Trabajados</a></li>
+                          <li><a href="{{ url('/control-produccion') }}">Control de Producción</a></li>
                         @endif
 
                          {{-- @if(Auth::user()->tipo_usuario->valor=='1' || Auth::user()->tipo_usuario->valor=='2'||Auth::user()->tipo_usuario->valor=='3'

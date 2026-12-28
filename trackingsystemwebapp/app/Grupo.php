@@ -92,4 +92,25 @@ class Grupo extends Moloquent
         }
         return $datos;
     }
+
+    /**
+     * Filas (con 'grupo_id') en bloques ['nombre','color','filas'], en el orden de los grupos y al
+     * final las que no tienen grupo; un solo bloque con nombre null si $grupos está vacío.
+     */
+    public static function separarFilas(array $filas, $grupos)
+    {
+        if (!count($filas))
+            return [];
+        if (!count($grupos))
+            return [['nombre' => null, 'color' => null, 'filas' => $filas]];
+
+        $bloques = [];
+        foreach ($grupos as $grupo)
+            $bloques[(string) $grupo->_id] = ['nombre' => $grupo->nombre,
+                'color' => self::normalizarColor($grupo->color), 'filas' => []];
+        $bloques['sin_grupo'] = ['nombre' => 'Sin grupo', 'color' => '#777777', 'filas' => []];
+        foreach ($filas as $fila)
+            $bloques[isset($bloques[$fila['grupo_id']]) ? $fila['grupo_id'] : 'sin_grupo']['filas'][] = $fila;
+        return array_values(array_filter($bloques, function ($b) { return count($b['filas']) > 0; }));
+    }
 }

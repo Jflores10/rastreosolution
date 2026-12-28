@@ -49,7 +49,7 @@ class CajaComunService
      * @param \Illuminate\Support\Collection $unidades unidades a incluir (ya filtradas por permisos)
      * @param string $desde  Y-m-d
      * @param string $hasta  Y-m-d
-     * @param array $filtros conductor (id)
+     * @param array $filtros conductor (id); solo_delantero: no lee los sensores 2 y 3 (quedan en 0)
      * @return array [ ['dia', 'titulo', 'grupos' => [ ['nombre', 'color', 'filas' => [...]] ]] ];
      *               'nombre' es null si la cooperativa no maneja grupos.
      */
@@ -108,8 +108,9 @@ class CajaComunService
 
                 $unidad = $porId[$uid];
                 list($vueltas, $mediasVueltas) = $this->vueltas($despachos, $rutasMediaVuelta, $valorMediaVuelta);
-                $s2 = $this->lecturasSensor($unidad, $dia, 2);
-                $s3 = $this->lecturasSensor($unidad, $dia, 3);
+                $soloDelantero = !empty($filtros['solo_delantero']);
+                $s2 = $soloDelantero ? [0, 0] : $this->lecturasSensor($unidad, $dia, 2);
+                $s3 = $soloDelantero ? [0, 0] : $this->lecturasSensor($unidad, $dia, 3);
                 $filasPorDia[$dia][] = [
                     'dia' => $dia,
                     'grupo_id' => (string) $unidad->grupo_id,

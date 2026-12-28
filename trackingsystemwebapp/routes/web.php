@@ -186,6 +186,8 @@ Route::group(['middleware' => ['auth', 'usuario']], function () {
     Route::get('pasajeros-en-linea/datos', 'PasajerosEnLineaController@datos');
     Route::get('caja-comun', 'CajaComunController@index');
     Route::get('caja-comun/filtros/{cooperativa}', 'CajaComunController@filtros');
+    Route::get('control-produccion', 'ControlProduccionController@index');
+    Route::get('dias-trabajados', 'DiasTrabajadosController@index');
 
     Route::group(['prefix' => 'puntos-virtuales'], function () {
         Route::get('search', 'PuntoVirtualController@search')->name('puntos-virtuales.search');
