@@ -1880,7 +1880,11 @@ function restartCounter() {
             // La base del reinicio automático por máximo es del día: se limpia con el diario.
             contador_diario_base: 0,
             contador_diario_base_sensor_2: 0,
-            contador_diario_base_sensor_3: 0
+            contador_diario_base_sensor_3: 0,
+            // Un salto GTDTT sin confirmar de un día no suma al siguiente.
+            contador_pendiente: null,
+            contador_pendiente_sensor_2: null,
+            contador_pendiente_sensor_3: null
           }
         },
         { writeConcern: { w: 0 } },
@@ -3854,6 +3858,9 @@ function onClientConnected(socket) {
         const MAX_COUNT_DGT_S2 = 99999;
         const PROTOCOLO_GTDTT = message.includes(GTDTTDGT) ? 'GTDTT DGT' : 'GTDTT RSC';
         const MAX_INCREMENTO = 100;
+        // Mayor salto (pendiente - total) que se suma al diario al confirmarse. Uno mayor no son
+        // pasajeros (p. ej. el regreso a la serie real tras una lectura baja falsa): se re-basa.
+        const MAX_SALTO_CONFIRMADO = 2000;
 
         // Máximo de cada sensor: RSC los 3 en 9999999; DGT S1 99999999 y S2 99999.
         const maximoSensorGtdtt = function (sensorLabel) {
@@ -3985,12 +3992,17 @@ function onClientConnected(socket) {
          * - Total cerca del máximo y la lectura baja a un valor mayor que el margen: no es una vuelta
          *   real; se re-basa a la lectura sin sumar y conservando el diario.
          * - Lectura menor que el total sin llegar al máximo (reinicio del equipo / cambio de
-         *   referencia), salto imposible o diario incoherente: se re-basa al valor nuevo de la trama
+         *   referencia) o diario incoherente: se re-basa al valor nuevo de la trama
          *   (total = inicial = lectura) conservando el diario acumulado como base.
+         * - Salto hacia arriba > MAX_INCREMENTO: no cambia el estado; la lectura queda en `pendiente`
+         *   y decide la trama siguiente: si continúa desde ella, el salto era real y se suma
+         *   completo (si supera MAX_SALTO_CONFIRMADO se re-basa sin sumarlo); si vuelve a la serie anterior, era una trama corrupta y se descarta.
+         *   Con total previo 0 no hay serie contra la cual confirmar: se re-basa.
+         * - Cualquier otro caso limpia el pendiente (se devuelve pendiente: null).
          * - Reinicio manual: se re-basa al valor nuevo de la trama con diario en 0.
          * - Normal: total = valor nuevo, inicial se mantiene, diario = valor nuevo - inicial.
          */
-        const resolverSensorGtdtt = function (countActual, prevTotal, prevInicial, prevDiario, esReinicioManual, prevBase, sensorLabel) {
+        const resolverSensorGtdtt = function (countActual, prevTotal, prevInicial, prevDiario, esReinicioManual, prevBase, sensorLabel, prevPendiente) {
           // Máximo de ESTE sensor (oculta el MAX_COUNT del mensaje dentro de la función).
           const MAX_COUNT = maximoSensorGtdtt(sensorLabel);
           const anteriorTotal = toInteger(prevTotal);
@@ -4000,21 +4012,21 @@ function onClientConnected(socket) {
           // Lectura fuera de rango: no escribimos basura, mantenemos lo que ya había en este sensor.
           if (lecturaGtdttInvalida(countActual, MAX_COUNT)) {
             if (logDebug) console.log(`[contador-debug] GTDTT imei=${data[imei]} sensor=${sensorLabel} lectura=${countActual} INVALIDA (>= max ${MAX_COUNT}); se conserva total=${anteriorTotal} diario=${toInteger(prevDiario)}`);
-            return { total: anteriorTotal, inicial: toInteger(prevInicial), diario: toInteger(prevDiario), base: Math.max(0, toInteger(prevBase) || 0) };
+            return { total: anteriorTotal, inicial: toInteger(prevInicial), diario: toInteger(prevDiario), base: Math.max(0, toInteger(prevBase) || 0), pendiente: null };
           }
 
           // Va antes de "salto imposible": el salto hasta el máximo no debe re-basar el diario.
           const diarioPrevio = toInteger(prevDiario) || 0;
           const basePrevia = Math.max(0, toInteger(prevBase) || 0);
+          // Sin inicial se deja null (no 0) para no inventar una línea base.
+          const inicialPrevio = (prevInicial == null || prevInicial === '') ? null : (toInteger(prevInicial) || 0);
           const cercaDelMaximo = cercaDelMaximoGtdtt(anteriorTotal, MAX_COUNT);
 
           // Máximo erróneo: algunos equipos lo envían y a los segundos vuelven a su valor normal.
           // Si el total no estaba cerca (o es 0, null o viene de reinicio manual) se conserva todo.
           if (countActual === MAX_COUNT && !cercaDelMaximo) {
             if (!isBuffMessage) console.log(`[contador] GTDTT máximo erróneo ignorado imei=${data[imei]} sensor=${sensorLabel} lectura=${countActual} total=${anteriorTotal || 0} (lejos del máximo ${MAX_COUNT}); se conserva diario=${diarioPrevio}`);
-            // Sin inicial se deja null (no 0) para no inventar una línea base.
-            const inicialPrevio = (prevInicial == null || prevInicial === '') ? null : (toInteger(prevInicial) || 0);
-            return { total: anteriorTotal || 0, inicial: inicialPrevio, diario: diarioPrevio, base: basePrevia };
+            return { total: anteriorTotal || 0, inicial: inicialPrevio, diario: diarioPrevio, base: basePrevia, pendiente: null };
           }
 
           // 1) Llegó al máximo: el diario suma lo que subió hasta el máximo y pasa a base.
@@ -4024,7 +4036,7 @@ function onClientConnected(socket) {
             const subio = (!esReinicioManual && anteriorTotal > 0 && anteriorTotal < MAX_COUNT) ? MAX_COUNT - anteriorTotal : 0;
             const diarioMax = diarioPrevio + subio;
             if (!isBuffMessage) console.log(`[contador] GTDTT llegó al máximo imei=${data[imei]} sensor=${sensorLabel} total ${anteriorTotal} -> ${countActual} (máximo ${MAX_COUNT}); diario ${diarioPrevio} -> ${diarioMax} (+${subio}), base=${diarioMax}, inicial=0`);
-            return { total: countActual, inicial: 0, diario: diarioMax, base: diarioMax };
+            return { total: countActual, inicial: 0, diario: diarioMax, base: diarioMax, pendiente: null };
           }
 
           // Falsa vuelta: el total estaba cerca del máximo pero la lectura no volvió a empezar cerca de 0.
@@ -4032,7 +4044,7 @@ function onClientConnected(socket) {
           // de máximo" de calcularContadoresSensorGtdtt.
           if (cercaDelMaximo && countActual < anteriorTotal && countActual > MARGEN_HASTA_MAXIMO_GTDTT) {
             if (!isBuffMessage) console.log(`[contador] GTDTT falsa vuelta imei=${data[imei]} sensor=${sensorLabel} total ${anteriorTotal} -> ${countActual} (máximo ${MAX_COUNT}); se re-basa y se conserva diario=${diarioPrevio}`);
-            return { total: countActual, inicial: countActual, diario: diarioPrevio, base: diarioPrevio };
+            return { total: countActual, inicial: countActual, diario: diarioPrevio, base: diarioPrevio, pendiente: null };
           }
 
           // 2) Trama siguiente al máximo: el equipo volvió a empezar; máximo -> 0 cuenta 1.
@@ -4040,14 +4052,14 @@ function onClientConnected(socket) {
             const nuevaBase = basePrevia + 1;
             const diario = nuevaBase + countActual;
             if (!isBuffMessage) console.log(`[contador] Reinicio automático de total GTDTT imei=${data[imei]} sensor=${sensorLabel} total ${anteriorTotal} -> ${countActual}; diario ${diarioPrevio} -> ${diario} (base ${basePrevia} + 1 por el paso a 0 + lectura ${countActual})`);
-            return { total: countActual, inicial: 0, diario: diario, base: nuevaBase };
+            return { total: countActual, inicial: 0, diario: diario, base: nuevaBase, pendiente: null };
           }
 
           // Re-base: total = lectura, la lectura es la nueva línea base y el diario acumulado se
           // conserva como base; las lecturas siguientes siguen sumando desde aquí.
           const rebase = function (motivo) {
             if (!isBuffMessage) console.log(`[contador] REBASE protocolo=${PROTOCOLO_GTDTT} imei=${data[imei]} sensor=${sensorLabel} motivo=${motivo} total_anterior=${anteriorTotal} lectura_nueva=${countActual} inicial_anterior=${prevInicial} diario_conservado=${diarioPrevio} (máximo ${MAX_COUNT})`);
-            return { total: countActual, inicial: countActual, diario: diarioPrevio, base: diarioPrevio, rebase: true };
+            return { total: countActual, inicial: countActual, diario: diarioPrevio, base: diarioPrevio, rebase: true, pendiente: null };
           };
 
           // 3) Lectura menor que el total sin haber llegado al máximo (p. ej. el equipo se reinició
@@ -4061,12 +4073,36 @@ function onClientConnected(socket) {
           // Reinicio manual desde el panel: re-basar al valor que trae la trama (diario en 0).
           if (esReinicioManual) {
             if (logDebug) console.log(`[contador-debug] GTDTT imei=${data[imei]} sensor=${sensorLabel} lectura=${countActual} totalAnt=${anteriorTotal} re-basa por REINICIO_MANUAL (diario -> 0)`);
-            return { total: countActual, inicial: countActual, diario: 0, base: 0 };
+            return { total: countActual, inicial: countActual, diario: 0, base: 0, pendiente: null };
           }
 
-          // Salto imposible: re-basar a la lectura conservando el diario.
+          // Salto pendiente de una trama anterior: esta lectura lo confirma o lo descarta.
+          const pendienteInt = toInteger(prevPendiente);
+          const pendientePrevio = (Number.isFinite(pendienteInt) && anteriorTotal > 0 && pendienteInt > anteriorTotal) ? pendienteInt : null;
+          if (pendientePrevio !== null && countActual >= pendientePrevio && countActual <= pendientePrevio + MAX_INCREMENTO) {
+            // Sobre el tope: el pendiente pasa a ser la línea base y solo se suma lo que subió desde él.
+            if (pendientePrevio - anteriorTotal > MAX_SALTO_CONFIRMADO) {
+              const diario = diarioPrevio + countActual - pendientePrevio;
+              if (!isBuffMessage) console.log(`[contador] REBASE protocolo=${PROTOCOLO_GTDTT} imei=${data[imei]} sensor=${sensorLabel} motivo=SALTO_CONFIRMADO_SOBRE_TOPE(+${pendientePrevio - anteriorTotal} > ${MAX_SALTO_CONFIRMADO}) total_anterior=${anteriorTotal} lectura_nueva=${countActual} pendiente=${pendientePrevio} inicial_anterior=${prevInicial} diario_conservado=${diarioPrevio} diario=${diario}`);
+              return { total: countActual, inicial: pendientePrevio, diario: diario, base: diarioPrevio, rebase: true, pendiente: null };
+            }
+            // Salto real: cálculo normal contra el inicial, sin los chequeos de salto ni de rango.
+            const conf = calcularContadoresSensorGtdtt(countActual, prevInicial, false, prevTotal, prevDiario, prevBase, sensorLabel);
+            if (!isBuffMessage) console.log(`[contador] SALTO CONFIRMADO protocolo=${PROTOCOLO_GTDTT} imei=${data[imei]} sensor=${sensorLabel} total ${anteriorTotal} -> ${countActual}, diario ${diarioPrevio} -> ${conf.contador_diario} (pendiente ${pendientePrevio})`);
+            return { total: countActual, inicial: conf.contador_inicial, diario: conf.contador_diario, base: conf.contador_diario_base, pendiente: null };
+          }
+
+          // Salto imposible: no se toca el estado; la lectura queda pendiente de la trama siguiente.
           if (saltoImposible(anteriorTotal, countActual, esReinicioManual)) {
-            return rebase(`SALTO_IMPOSIBLE(+${countActual - anteriorTotal})`);
+            if (!isBuffMessage) {
+              if (pendientePrevio !== null) console.log(`[contador] PENDIENTE REEMPLAZADO protocolo=${PROTOCOLO_GTDTT} imei=${data[imei]} sensor=${sensorLabel} total=${anteriorTotal} ${pendientePrevio} -> ${countActual}`);
+              else console.log(`[contador] PENDIENTE protocolo=${PROTOCOLO_GTDTT} imei=${data[imei]} sensor=${sensorLabel} total=${anteriorTotal} lectura=${countActual} (+${countActual - anteriorTotal})`);
+            }
+            return { total: anteriorTotal, inicial: inicialPrevio, diario: diarioPrevio, base: basePrevia, pendiente: countActual };
+          }
+
+          if (pendientePrevio !== null && countActual >= anteriorTotal && !isBuffMessage) {
+            console.log(`[contador] SALTO DESCARTADO (trama corrupta) protocolo=${PROTOCOLO_GTDTT} imei=${data[imei]} sensor=${sensorLabel} pendiente ${pendientePrevio}, lectura ${countActual} vuelve a la serie ${anteriorTotal}`);
           }
 
           const calc = calcularContadoresSensorGtdtt(countActual, prevInicial, false, prevTotal, prevDiario, prevBase, sensorLabel);
@@ -4079,6 +4115,8 @@ function onClientConnected(socket) {
           // lectura): p. ej. una lectura falsa de 0 re-basó el total a 0 con inicial 0 y base > 0,
           // y la trama siguiente vuelve al valor real. Sin esto el diario sumaría la lectura completa.
           // Solo aplica si total y diario suben más de MAX_INCREMENTO; el rollover (total baja) no entra.
+          // Aquí el total previo es siempre 0 (con total > 0 ya quedó pendiente arriba), por eso se
+          // re-basa y no se crea un pendiente: confirmarlo sumaría la lectura completa al diario.
           const tieneTotalPrevio = prevTotal != null && prevTotal !== '';
           const subioTotal = countActual - (anteriorTotal || 0);
           const subioDiario = calc.contador_diario - diarioPrevio;
@@ -4086,7 +4124,7 @@ function onClientConnected(socket) {
             return rebase(`SALTO_IMPOSIBLE(total +${subioTotal}, diario +${subioDiario})`);
           }
           if (logDebug) console.log(`[contador-debug] GTDTT guardando imei=${data[imei]} sensor=${sensorLabel} total=${countActual} inicial=${calc.contador_inicial} diario=${calc.contador_diario} (antes ${toInteger(prevDiario)}) base=${calc.contador_diario_base}`);
-          return { total: countActual, inicial: calc.contador_inicial, diario: calc.contador_diario, base: calc.contador_diario_base };
+          return { total: countActual, inicial: calc.contador_inicial, diario: calc.contador_diario, base: calc.contador_diario_base, pendiente: null };
         };
 
         /**
@@ -4150,9 +4188,9 @@ function onClientConnected(socket) {
 
             console.log(`[contador-log] GTDTT LECTURAS imei=${data[imei]} S1=${count_sensor_1} S2=${count_sensor_2} S3=${count_sensor_3} | max S1=${maximoSensorGtdtt('S1')} S2=${maximoSensorGtdtt('S2')} S3=${maximoSensorGtdtt('S3')} buff=${isBuffMessage}`);
             console.log(`[contador-log] GTDTT BD previo imei=${data[imei]}`
-              + ` | S1 total=${document.contador_total} inicial=${document.contador_inicial} diario=${document.contador_diario} base=${document.contador_diario_base}`
-              + ` | S2 total=${document.contador_total_sensor_2} inicial=${document.contador_inicial_sensor_2} diario=${document.contador_diario_sensor_2} base=${document.contador_diario_base_sensor_2}`
-              + ` | S3 total=${document.contador_total_sensor_3} inicial=${document.contador_inicial_sensor_3} diario=${document.contador_diario_sensor_3} base=${document.contador_diario_base_sensor_3}`);
+              + ` | S1 total=${document.contador_total} inicial=${document.contador_inicial} diario=${document.contador_diario} base=${document.contador_diario_base} pendiente=${document.contador_pendiente}`
+              + ` | S2 total=${document.contador_total_sensor_2} inicial=${document.contador_inicial_sensor_2} diario=${document.contador_diario_sensor_2} base=${document.contador_diario_base_sensor_2} pendiente=${document.contador_pendiente_sensor_2}`
+              + ` | S3 total=${document.contador_total_sensor_3} inicial=${document.contador_inicial_sensor_3} diario=${document.contador_diario_sensor_3} base=${document.contador_diario_base_sensor_3} pendiente=${document.contador_pendiente_sensor_3}`);
             if (isBuffMessage) console.log(`[contador-log] GTDTT imei=${data[imei]} trama BUFF -> no actualiza contadores de la unidad (solo se inserta en recorridos)`);
 
             if (!isBuffMessage) {
@@ -4162,15 +4200,15 @@ function onClientConnected(socket) {
               const reinicioS3 = reinicioManualSensor(document.contador_total_sensor_3, document.contador_inicial_sensor_3, document.contador_diario_sensor_3);
 
               // Cada sensor se resuelve por separado: un problema en uno no bloquea a los otros
-              // ni descarta el mensaje. En salto imposible se re-basa al valor nuevo de la trama.
-              const s1 = resolverSensorGtdtt(count_sensor_1, document.contador_total, document.contador_inicial, document.contador_diario, reinicioS1, document.contador_diario_base, 'S1');
-              const s2 = resolverSensorGtdtt(count_sensor_2, document.contador_total_sensor_2, document.contador_inicial_sensor_2, document.contador_diario_sensor_2, reinicioS2, document.contador_diario_base_sensor_2, 'S2');
-              const s3 = resolverSensorGtdtt(count_sensor_3, document.contador_total_sensor_3, document.contador_inicial_sensor_3, document.contador_diario_sensor_3, reinicioS3, document.contador_diario_base_sensor_3, 'S3');
+              // ni descarta el mensaje. Un salto imposible queda pendiente de la trama siguiente.
+              const s1 = resolverSensorGtdtt(count_sensor_1, document.contador_total, document.contador_inicial, document.contador_diario, reinicioS1, document.contador_diario_base, 'S1', document.contador_pendiente);
+              const s2 = resolverSensorGtdtt(count_sensor_2, document.contador_total_sensor_2, document.contador_inicial_sensor_2, document.contador_diario_sensor_2, reinicioS2, document.contador_diario_base_sensor_2, 'S2', document.contador_pendiente_sensor_2);
+              const s3 = resolverSensorGtdtt(count_sensor_3, document.contador_total_sensor_3, document.contador_inicial_sensor_3, document.contador_diario_sensor_3, reinicioS3, document.contador_diario_base_sensor_3, 'S3', document.contador_pendiente_sensor_3);
 
               console.log(`[contador-log] GTDTT RESULTADO imei=${data[imei]} (se guarda)`
-                + ` | S1 total=${s1.total} inicial=${s1.inicial} diario=${s1.diario} base=${s1.base}`
-                + ` | S2 total=${s2.total} inicial=${s2.inicial} diario=${s2.diario} base=${s2.base}`
-                + ` | S3 total=${s3.total} inicial=${s3.inicial} diario=${s3.diario} base=${s3.base}`);
+                + ` | S1 total=${s1.total} inicial=${s1.inicial} diario=${s1.diario} base=${s1.base} pendiente=${s1.pendiente}`
+                + ` | S2 total=${s2.total} inicial=${s2.inicial} diario=${s2.diario} base=${s2.base} pendiente=${s2.pendiente}`
+                + ` | S3 total=${s3.total} inicial=${s3.inicial} diario=${s3.diario} base=${s3.base} pendiente=${s3.pendiente}`);
 
               dbTrackingSystem.collection('unidads').updateOne({ _id: document._id }, {
                 $set: {
@@ -4186,6 +4224,9 @@ function onClientConnected(socket) {
                   contador_diario_base: s1.base,
                   contador_diario_base_sensor_2: s2.base,
                   contador_diario_base_sensor_3: s3.base,
+                  contador_pendiente: s1.pendiente,
+                  contador_pendiente_sensor_2: s2.pendiente,
+                  contador_pendiente_sensor_3: s3.pendiente,
                   is_atm: (message.includes(ATM) ? 1 : 0)
                 }
               }, { writeConcern: { w: 0 } });
