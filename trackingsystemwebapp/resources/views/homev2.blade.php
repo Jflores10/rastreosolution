@@ -882,6 +882,56 @@ Dashboard
       </div>
     </div>
   </div>
+@if(Auth::user()->tipo_usuario->valor == 1)
+<!-- Tramas de una unidad (botón "Tramas" del listado, solo Distribuidor) -->
+<div class="modal fade" id="modal-tramas-unidad" tabindex="-1" role="dialog" aria-labelledby="modalTramasUnidadLabel">
+    <div class="modal-dialog modal-lg" role="document">
+      <div class="modal-content">
+        <div class="modal-header bg-primary text-white">
+          <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">
+            <span aria-hidden="true" style="color: #fff;">&times;</span>
+          </button>
+          <h4 class="modal-title" id="modalTramasUnidadLabel">
+            <i class="fa fa-list-alt"></i> Tramas de <strong id="tramas-unidad-nombre"></strong> <small id="tramas-unidad-imei" style="color:#fff"></small>
+          </h4>
+        </div>
+        <div class="modal-body" style="background: #f7f7f7;">
+          <form id="form-tramas-unidad" class="row">
+            <div class="form-group col-md-3 col-sm-6">
+              <label for="tramas-unidad-desde">Desde</label>
+              <input type="datetime-local" id="tramas-unidad-desde" class="form-control" required />
+            </div>
+            <div class="form-group col-md-3 col-sm-6">
+              <label for="tramas-unidad-hasta">Hasta</label>
+              <input type="datetime-local" id="tramas-unidad-hasta" class="form-control" required />
+            </div>
+            <div class="form-group col-md-6 col-sm-12">
+              <label for="tramas-unidad-tipo">Tipo de trama</label>
+              <select id="tramas-unidad-tipo" class="form-control">
+                <option value="">Todas</option>
+                @foreach(\App\Services\TramasUnidadService::TIPOS as $__tipoTrama => $__nombreTrama)
+                  <option value="{{ $__tipoTrama }}">{{ $__nombreTrama }}</option>
+                @endforeach
+              </select>
+            </div>
+            <div class="form-group col-md-9 col-sm-12">
+              <input type="text" id="tramas-unidad-contenido" class="form-control" maxlength="200" placeholder="Buscar contenido..." autocomplete="off" />
+            </div>
+            <div class="form-group col-md-3 col-sm-12">
+              <button type="submit" class="btn btn-success btn-block"><i class="fa fa-search"></i> Buscar</button>
+            </div>
+          </form>
+          <div id="tramas-unidad-estado" class="text-muted" style="margin-bottom:6px" aria-live="polite"></div>
+          <textarea readonly id="tramas-unidad-lista" class="form-control" rows="20" aria-label="Tramas" style="background: #222; color: #b9f1c0; font-family: monospace; resize: vertical;"></textarea>
+        </div>
+        <div class="modal-footer" style="background: #f1f1f1;">
+          <button type="button" class="btn btn-info" id="btn-tramas-unidad-mas" style="display:none"><i class="fa fa-plus"></i> Cargar más antiguas</button>
+          <button type="button" class="btn btn-default" data-dismiss="modal"><i class="fa fa-times"></i> Cerrar</button>
+        </div>
+      </div>
+    </div>
+</div>
+@endif
 <!-- Unidad de respaldo: vincular / desvincular (se abre con la letra R del listado) -->
 <div class="modal fade" id="modal-respaldo" tabindex="-1" role="dialog" aria-labelledby="modalRespaldoLabel">
     <div class="modal-dialog" role="document">
@@ -1453,6 +1503,17 @@ function htmlRespaldoLi(u) {
     return '<span class="respaldo-r-wrap"><span class="respaldo-r' + (vinc ? ' vinculada' : '') + '" title="' + escHtmlGrupo(tip) + '"' +
         ' onclick="event.stopPropagation(); abrirModalRespaldo(\'' + escHtmlGrupo(String(u._id)) + '\');">R' +
         (vinc ? ' &rarr; ' + escHtmlGrupo(vinc) : '') + '</span>&nbsp;</span>';
+}
+
+// Botón "Tramas" de la fila (solo Distribuidor; vacío para el resto).
+function htmlBotonTramasLi(u) {
+    @if(Auth::user()->tipo_usuario->valor == 1)
+    return '&nbsp;&nbsp;<button type="button" class="btn btn-info btn-xs btn-tramas-unidad" title="Ver tramas de esta unidad"' +
+        ' data-id="' + escHtmlGrupo(String(u._id)) + '" data-nombre="' + escHtmlGrupo(String(u.descripcion || '')) + '">' +
+        '<i class="fa fa-table"></i> Tramas</button>';
+    @else
+    return '';
+    @endif
 }
 
 // Marca la fila como respaldo y la deja al final del listado (o en la sección de respaldo).
@@ -3443,6 +3504,7 @@ function updateUnidadInList(unidad, opts) {
     html += htmlContadorImgUnidadLi(estado, contadorImgDispDesdeUnidad(unidad));
     // Dirección en tiempo real (solo cooperativas con la opción activa).
     if (typeof dirTr !== 'undefined') html += dirTr.listaHtml(unidad);
+    html += htmlBotonTramasLi(unidad);
 
     // Insertar o actualizar el LI sin alterar la interfaz externa
     var li = document.getElementById(unidad._id);
@@ -5519,6 +5581,82 @@ $("#velocimetro").myfunc({divFact:10});
 
     }
 
+    @if(Auth::user()->tipo_usuario->valor == 1)
+    // Tramas de una unidad: filtros por fecha/hora (hoy por defecto), tipo y contenido.
+    (function () {
+        var unidadId = null, filtros = null, ultimoId = '', total = 0, peticion = null;
+
+        function cancelar() {
+            var anterior = peticion;
+            peticion = null; // su respuesta ya no se muestra
+            if (anterior) anterior.abort();
+        }
+
+        function cargar(mas) {
+            cancelar();
+            if (!mas) {
+                filtros = {
+                    desde: $('#tramas-unidad-desde').val(),
+                    hasta: $('#tramas-unidad-hasta').val(),
+                    tipo: $('#tramas-unidad-tipo').val(),
+                    contenido: $('#tramas-unidad-contenido').val()
+                };
+                ultimoId = '';
+                total = 0;
+                $('#tramas-unidad-lista').val('');
+            }
+            $('#btn-tramas-unidad-mas').hide();
+            $('#tramas-unidad-estado').html('<i class="fa fa-spinner fa-spin"></i> Cargando...');
+
+            var actual = $.ajax({
+                url: '{{ url('/unidades') }}/' + encodeURIComponent(unidadId) + '/tramas',
+                type: 'GET',
+                dataType: 'json',
+                data: $.extend({ antes: ultimoId }, filtros)
+            });
+            peticion = actual;
+            actual.done(function (data) {
+                if (peticion !== actual) return;
+                var lista = document.getElementById('tramas-unidad-lista');
+                var texto = data.tramas.map(function (t) { return t.fecha + ': ' + t.contenido; }).join('\n');
+                var scroll = lista.scrollTop;
+                lista.value = mas && texto ? lista.value + '\n' + texto : (mas ? lista.value : texto);
+                lista.scrollTop = mas ? scroll : 0;
+                total += data.tramas.length;
+                if (data.tramas.length) ultimoId = data.tramas[data.tramas.length - 1].id;
+                $('#tramas-unidad-imei').text('IMEI ' + data.imei);
+                $('#tramas-unidad-estado').text(total
+                    ? total + ' tramas, de la más reciente a la más antigua' + (data.hay_mas ? ' (hay más)' : '')
+                    : 'No hay tramas con estos filtros.');
+                $('#btn-tramas-unidad-mas').toggle(data.hay_mas);
+            }).fail(function (xhr) {
+                if (peticion !== actual) return;
+                var r = xhr.responseJSON;
+                $('#tramas-unidad-estado').text(r && r.message ? r.message : 'No se pudieron cargar las tramas.');
+                $('#btn-tramas-unidad-mas').toggle(!!mas);
+            });
+        }
+
+        $(document).on('click', '.btn-tramas-unidad', function (e) {
+            e.stopPropagation();
+            unidadId = this.getAttribute('data-id');
+            // Día actual en Ecuador ("sv-SE" da AAAA-MM-DD)
+            var hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Guayaquil' });
+            $('#tramas-unidad-nombre').text(this.getAttribute('data-nombre'));
+            $('#tramas-unidad-imei').text('');
+            $('#tramas-unidad-desde').val(hoy + 'T00:00');
+            $('#tramas-unidad-hasta').val(hoy + 'T23:59');
+            $('#tramas-unidad-tipo').val('');
+            $('#tramas-unidad-contenido').val('');
+            $('#modal-tramas-unidad').modal('show');
+            cargar(false);
+        });
+        $('#form-tramas-unidad').on('submit', function (e) { e.preventDefault(); cargar(false); });
+        $('#btn-tramas-unidad-mas').on('click', function () { cargar(true); });
+        $('#modal-tramas-unidad').on('hidden.bs.modal', cancelar);
+    })();
+    @endif
+
     let logTramasInterval = null;
     let logsRequest = null;
     let lastRenderedLogs = '';
@@ -6124,6 +6262,7 @@ $("#velocimetro").myfunc({divFact:10});
                                 +((data.array_bitacora[i].bitacora !="")?('&nbsp&nbsp&nbsp|&nbsp&nbsp <img id="' + bId + '" onclick="$(\'#progress\').modal(\'show\');selectUnidad_Bitacora(\''+ data.unidades[i]._id+'\');" width="20" height="20" src="'+((data.array_bitacora[i].bitacora=="R")?'/images/police.png"':((data.array_bitacora[i].bitacora=="M")?'/images/mantenimiento.png"':((data.array_bitacora[i].bitacora=="O")?'/images/other.png"':'#"')))+'/>'):'&nbsp&nbsp&nbsp')
                                 + htmlContadorImgUnidadLi('D', data.unidades[i])
                                 + ((typeof dirTr !== 'undefined') ? dirTr.listaHtml(data.unidades[i]) : '')
+                                + htmlBotonTramasLi(data.unidades[i])
                                 +'</li>'
                         );
                         break;
@@ -6148,6 +6287,7 @@ $("#velocimetro").myfunc({divFact:10});
                                 +((data.array_bitacora[i].bitacora !="")?('&nbsp&nbsp&nbsp|&nbsp&nbsp <img id="' + bId + '" onclick="$(\'#progress\').modal(\'show\');selectUnidad_Bitacora(\''+ data.unidades[i]._id+'\');" width="20" height="20" src="'+((data.array_bitacora[i].bitacora=="R")?'/images/police.png"':((data.array_bitacora[i].bitacora=="M")?'/images/mantenimiento.png"':((data.array_bitacora[i].bitacora=="O")?'/images/other.png"':'#"')))+'/>'):'&nbsp&nbsp&nbsp')
                                 + htmlContadorImgUnidadLi('E', data.unidades[i])
                                 + ((typeof dirTr !== 'undefined') ? dirTr.listaHtml(data.unidades[i]) : '')
+                                + htmlBotonTramasLi(data.unidades[i])
                                 +'</li>'
                         );
                         break;
@@ -6171,6 +6311,7 @@ $("#velocimetro").myfunc({divFact:10});
                                 +((data.array_bitacora[i].bitacora !="")?('&nbsp&nbsp&nbsp|&nbsp&nbsp <img id="' + bId + '" onclick="$(\'#progress\').modal(\'show\');selectUnidad_Bitacora(\''+ data.unidades[i]._id+'\');" width="20" height="20" src="'+((data.array_bitacora[i].bitacora=="R")?'/images/police.png"':((data.array_bitacora[i].bitacora=="M")?'/images/mantenimiento.png"':((data.array_bitacora[i].bitacora=="O")?'/images/other.png"':'#"')))+'/>'):'&nbsp&nbsp&nbsp')
                                 + htmlContadorImgUnidadLi('M', data.unidades[i])
                                 + ((typeof dirTr !== 'undefined') ? dirTr.listaHtml(data.unidades[i]) : '')
+                                + htmlBotonTramasLi(data.unidades[i])
                                 +'</li>'
                         );
                         break;
@@ -6196,6 +6337,7 @@ $("#velocimetro").myfunc({divFact:10});
                                 +((data.array_bitacora[i].bitacora !="")?('&nbsp&nbsp&nbsp|&nbsp&nbsp <img id="' + bId + '" onclick="$(\'#progress\').modal(\'show\');selectUnidad_Bitacora(\''+ data.unidades[i]._id+'\');" width="20" height="20" src="'+((data.array_bitacora[i].bitacora=="R")?'/images/police.png"':((data.array_bitacora[i].bitacora=="M")?'/images/mantenimiento.png"':((data.array_bitacora[i].bitacora=="O")?'/images/other.png"':'#"')))+'/>'):'&nbsp&nbsp&nbsp')
                                 + htmlContadorImgUnidadLi(estado, data.unidades[i])
                                 + ((typeof dirTr !== 'undefined') ? dirTr.listaHtml(data.unidades[i]) : '')
+                                + htmlBotonTramasLi(data.unidades[i])
                                 +'</li>'
                         );
                         break;

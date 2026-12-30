@@ -13,6 +13,7 @@ use MongoDB\BSON\ObjectID;
 use phpDocumentor\Reflection\Types\Object_;
 use Validator;
 use App\Cooperativa;
+use App\Services\TramasUnidadService;
 use App\Services\UnidadRespaldoService;
 use Excel;
 
@@ -198,6 +199,45 @@ class UnidadController extends Controller
             $unidad->save();
             return response()->json(['error' => false, 'unidad' => $unidad]);
         }
+    }
+
+    /** Tramas recibidas de una unidad por rango de fecha/hora y tipo (homev2, solo Distribuidor). */
+    public function tramas(Request $request, TramasUnidadService $servicio, $id)
+    {
+        if (Auth::user()->tipo_usuario->valor != 1)
+            return response()->json(['error' => true, 'message' => 'No posee permisos para ver las tramas.'], 403);
+        $unidad = Unidad::where('_id', $id)->permitida()->firstOrFail();
+
+        $texto = function ($campo) use ($request) {
+            $valor = $request->input($campo, '');
+            return is_string($valor) ? trim($valor) : '';
+        };
+        $desde = $servicio->fecha($texto('desde'));
+        $hasta = $servicio->fecha($texto('hasta'));
+        $error = null;
+        if ($desde === null || $hasta === null)
+            $error = 'Ingrese fechas válidas.';
+        elseif ($desde->gt($hasta))
+            $error = 'La fecha desde no puede ser mayor que la fecha hasta.';
+        elseif ($texto('tipo') !== '' && !isset(TramasUnidadService::TIPOS[$texto('tipo')]))
+            $error = 'Tipo de trama no válido.';
+        elseif (mb_strlen($texto('contenido')) > 200)
+            $error = 'El texto a buscar no puede superar 200 caracteres.';
+        elseif ($texto('antes') !== '' && !preg_match('/^[0-9a-f]{24}$/', $texto('antes')))
+            $error = 'Página no válida.';
+        if ($error !== null)
+            return response()->json(['error' => true, 'message' => $error], 422);
+        if (empty($unidad->imei))
+            return response()->json(['error' => true, 'message' => 'La unidad no tiene IMEI.'], 422);
+
+        try {
+            $resultado = $servicio->buscar((string) $unidad->imei, $desde, $hasta, $texto('tipo'), $texto('contenido'), $texto('antes'));
+        } catch (\MongoDB\Driver\Exception\RuntimeException $e) {
+            if ($e->getCode() !== 50) // 50 = MaxTimeMSExpired
+                throw $e;
+            return response()->json(['error' => true, 'message' => 'La consulta tardó demasiado. Reduzca el rango de fechas.'], 422);
+        }
+        return response()->json(['error' => false, 'imei' => (string) $unidad->imei] + $resultado);
     }
 
     /** Estado del vínculo de una unidad de respaldo y unidades con las que se puede vincular. */
