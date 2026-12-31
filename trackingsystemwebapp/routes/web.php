@@ -95,6 +95,7 @@ Route::group(['middleware' => ['auth', 'usuario']], function () {
         Route::get('{cooperativa}/lista', 'UnidadController@cargarPorCooperativa')->name('unidades.lista');
         Route::get('{id}/respaldo', 'UnidadController@respaldo');
         Route::get('{id}/tramas', 'UnidadController@tramas');
+        Route::get('{id}/tramas/excel', 'UnidadController@tramasExcel');
         Route::post('{id}/respaldo/vincular', 'UnidadController@vincular');
         Route::post('{id}/respaldo/desvincular', 'UnidadController@desvincular');
     });

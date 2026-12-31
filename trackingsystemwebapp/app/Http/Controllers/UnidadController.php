@@ -204,6 +204,32 @@ class UnidadController extends Controller
     /** Tramas recibidas de una unidad por rango de fecha/hora y tipo (homev2, solo Distribuidor). */
     public function tramas(Request $request, TramasUnidadService $servicio, $id)
     {
+        return $this->consultarTramas($request, $servicio, $id, TramasUnidadService::LIMITE, function ($unidad, $resultado) {
+            return response()->json(['error' => false, 'imei' => (string) $unidad->imei] + $resultado);
+        });
+    }
+
+    /** Excel con todas las tramas de los filtros (hasta LIMITE_EXCEL, las más recientes). */
+    public function tramasExcel(Request $request, TramasUnidadService $servicio, $id)
+    {
+        set_time_limit(0);
+        ini_set('memory_limit', '1024M');
+        return $this->consultarTramas($request, $servicio, $id, TramasUnidadService::LIMITE_EXCEL, function ($unidad, $resultado) use ($servicio) {
+            if (count($resultado['tramas']) === 0)
+                return response()->json(['error' => true, 'message' => 'No hay tramas para exportar con estos filtros.'], 422);
+            $nombre = 'Tramas_' . trim(preg_replace('/[^A-Za-z0-9]+/', '_', $unidad->descripcion), '_') . '_' . date('Y-m-d_His') . '.xlsx';
+            return response($servicio->excel($resultado['tramas']), 200, [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'Content-Disposition' => 'attachment; filename="' . $nombre . '"',
+                'X-Tramas-Total' => count($resultado['tramas']),
+                'X-Tramas-Hay-Mas' => $resultado['hay_mas'] ? '1' : '0',
+            ]);
+        });
+    }
+
+    /** Valida permisos y filtros, busca las tramas y arma la respuesta con $responder($unidad, $resultado). */
+    private function consultarTramas(Request $request, TramasUnidadService $servicio, $id, $limite, $responder)
+    {
         if (Auth::user()->tipo_usuario->valor != 1)
             return response()->json(['error' => true, 'message' => 'No posee permisos para ver las tramas.'], 403);
         $unidad = Unidad::where('_id', $id)->permitida()->firstOrFail();
@@ -231,13 +257,13 @@ class UnidadController extends Controller
             return response()->json(['error' => true, 'message' => 'La unidad no tiene IMEI.'], 422);
 
         try {
-            $resultado = $servicio->buscar((string) $unidad->imei, $desde, $hasta, $texto('tipo'), $texto('contenido'), $texto('antes'));
+            $resultado = $servicio->buscar((string) $unidad->imei, $desde, $hasta, $texto('tipo'), $texto('contenido'), $texto('antes'), $limite);
         } catch (\MongoDB\Driver\Exception\RuntimeException $e) {
             if ($e->getCode() !== 50) // 50 = MaxTimeMSExpired
                 throw $e;
             return response()->json(['error' => true, 'message' => 'La consulta tardó demasiado. Reduzca el rango de fechas.'], 422);
         }
-        return response()->json(['error' => false, 'imei' => (string) $unidad->imei] + $resultado);
+        return $responder($unidad, $resultado);
     }
 
     /** Estado del vínculo de una unidad de respaldo y unidades con las que se puede vincular. */

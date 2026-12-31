@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Trama;
 use Carbon\Carbon;
+use Excel;
 use MongoDB\BSON\ObjectID;
 use MongoDB\BSON\Regex;
 use MongoDB\BSON\UTCDateTime;
+use PHPExcel_Shared_Date;
 
 /**
  * Tramas crudas de una unidad. La colección "tramas" solo guarda el texto y la hora de recepción:
@@ -16,6 +18,7 @@ class TramasUnidadService
 {
     const ZONA = 'America/Guayaquil';
     const LIMITE = 300;
+    const LIMITE_EXCEL = 20000;
     const TIEMPO_MAXIMO_MS = 60000;
 
     /** Tipos que reconoce el parseador (parseador/trackingsystem.js). */
@@ -53,13 +56,13 @@ class TramasUnidadService
     }
 
     /**
-     * Las más recientes primero, de LIMITE en LIMITE.
+     * Las más recientes primero, de $limite en $limite.
      *
      * @param Carbon $hasta incluye el minuto completo
      * @param string $antes _id de la última trama ya mostrada ('' = desde el inicio)
      * @return array ['tramas' => [['id', 'fecha', 'contenido']], 'hay_mas' => bool]
      */
-    public function buscar($imei, Carbon $desde, Carbon $hasta, $tipo = '', $contenido = '', $antes = '')
+    public function buscar($imei, Carbon $desde, Carbon $hasta, $tipo = '', $contenido = '', $antes = '', $limite = self::LIMITE)
     {
         $fin = $hasta->copy()->addMinute();
         // Se acota por _id (lleva la hora de inserción y siempre tiene índice) porque created_at no
@@ -78,24 +81,59 @@ class TramasUnidadService
         if ($contenido !== '')
             $filtro['$and'][] = ['contenido' => new Regex(preg_quote($contenido), 'i')];
 
-        $documentos = Trama::raw(function ($coleccion) use ($filtro) {
+        $documentos = Trama::raw(function ($coleccion) use ($filtro, $limite) {
             return $coleccion->find($filtro, [
                 'projection' => ['contenido' => 1, 'created_at' => 1],
                 'sort' => ['_id' => -1],
-                'limit' => self::LIMITE + 1,
+                'limit' => $limite + 1,
                 'maxTimeMS' => self::TIEMPO_MAXIMO_MS,
             ])->toArray();
         });
 
         $zona = new \DateTimeZone(self::ZONA);
         $tramas = [];
-        foreach (array_slice($documentos, 0, self::LIMITE) as $doc)
+        foreach (array_slice($documentos, 0, $limite) as $doc)
             $tramas[] = [
                 'id' => (string) $doc['_id'],
                 'fecha' => $doc['created_at']->toDateTime()->setTimezone($zona)->format('Y-m-d H:i:s'),
                 'contenido' => trim($doc['contenido']),
             ];
-        return ['tramas' => $tramas, 'hay_mas' => count($documentos) > self::LIMITE];
+        return ['tramas' => $tramas, 'hay_mas' => count($documentos) > $limite];
+    }
+
+    /** Contenido del archivo .xlsx con las tramas de buscar(). */
+    public function excel(array $tramas)
+    {
+        return Excel::create('Tramas', function ($excel) use ($tramas) {
+            $excel->sheet('Tramas', function ($sheet) use ($tramas) {
+                $sheet->setAutoSize(false);
+                foreach (['A' => 20, 'B' => 12, 'C' => 150] as $columna => $ancho)
+                    $sheet->getColumnDimension($columna)->setWidth($ancho);
+                foreach (['A1' => 'FECHA RECEPCIÓN', 'B1' => 'TIPO', 'C1' => 'TRAMA'] as $celda => $titulo)
+                    $sheet->setCellValueExplicit($celda, $titulo, 's');
+                $sheet->getStyle('A1:C1')->getFont()->setBold(true);
+
+                $f = 2;
+                foreach ($tramas as $trama) {
+                    list($anio, $mes, $dia, $hora, $min, $seg) = array_map('intval', preg_split('/[-: ]/', $trama['fecha']));
+                    $sheet->setCellValue("A$f", PHPExcel_Shared_Date::FormattedPHPToExcel($anio, $mes, $dia, $hora, $min, $seg));
+                    $sheet->setCellValueExplicit("B$f", self::tipoDe($trama['contenido']), 's');
+                    // Como texto: empiezan con "+" y Excel las tomaría como fórmula. Máximo de una celda: 32767.
+                    $sheet->setCellValueExplicit("C$f", mb_substr($trama['contenido'], 0, 32767, 'UTF-8'), 's');
+                    $f++;
+                }
+                $sheet->getStyle('A2:A' . ($f - 1))->getNumberFormat()->setFormatCode('yyyy-mm-dd hh:mm:ss');
+                $sheet->freezePane('A2');
+            });
+        })->string('xlsx');
+    }
+
+    /** "GTFRI", "GPRMC", "ADMIN", "ACK GTOUT"... según el texto de la trama. */
+    public static function tipoDe($contenido)
+    {
+        if (preg_match('/\+(\w+):(\w+),/', $contenido, $m))
+            return ($m[1] === 'ACK' && $m[2] !== 'GTHBD' ? 'ACK ' : '') . $m[2];
+        return preg_match('/ADMIN|GPRMC/', $contenido, $m) ? $m[0] : '';
     }
 
     /** Expresión regular de las tramas del IMEI, de un tipo o de todos (''). */

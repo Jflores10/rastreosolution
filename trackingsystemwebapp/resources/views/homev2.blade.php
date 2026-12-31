@@ -925,6 +925,7 @@ Dashboard
           <textarea readonly id="tramas-unidad-lista" class="form-control" rows="20" aria-label="Tramas" style="background: #222; color: #b9f1c0; font-family: monospace; resize: vertical;"></textarea>
         </div>
         <div class="modal-footer" style="background: #f1f1f1;">
+          <button type="button" class="btn btn-success pull-left" id="btn-tramas-unidad-excel" disabled title="Exporta todas las tramas de la búsqueda, no solo las cargadas"><i class="fa fa-file-excel-o"></i> Exportar a Excel</button>
           <button type="button" class="btn btn-info" id="btn-tramas-unidad-mas" style="display:none"><i class="fa fa-plus"></i> Cargar más antiguas</button>
           <button type="button" class="btn btn-default" data-dismiss="modal"><i class="fa fa-times"></i> Cerrar</button>
         </div>
@@ -5584,7 +5585,7 @@ $("#velocimetro").myfunc({divFact:10});
     @if(Auth::user()->tipo_usuario->valor == 1)
     // Tramas de una unidad: filtros por fecha/hora (hoy por defecto), tipo y contenido.
     (function () {
-        var unidadId = null, filtros = null, ultimoId = '', total = 0, peticion = null;
+        var unidadId = null, filtros = null, ultimoId = '', total = 0, peticion = null, exportando = false;
 
         function cancelar() {
             var anterior = peticion;
@@ -5606,6 +5607,7 @@ $("#velocimetro").myfunc({divFact:10});
                 $('#tramas-unidad-lista').val('');
             }
             $('#btn-tramas-unidad-mas').hide();
+            if (!mas) $('#btn-tramas-unidad-excel').prop('disabled', true);
             $('#tramas-unidad-estado').html('<i class="fa fa-spinner fa-spin"></i> Cargando...');
 
             var actual = $.ajax({
@@ -5629,6 +5631,7 @@ $("#velocimetro").myfunc({divFact:10});
                     ? total + ' tramas, de la más reciente a la más antigua' + (data.hay_mas ? ' (hay más)' : '')
                     : 'No hay tramas con estos filtros.');
                 $('#btn-tramas-unidad-mas').toggle(data.hay_mas);
+                $('#btn-tramas-unidad-excel').prop('disabled', total === 0 || exportando);
             }).fail(function (xhr) {
                 if (peticion !== actual) return;
                 var r = xhr.responseJSON;
@@ -5637,6 +5640,40 @@ $("#velocimetro").myfunc({divFact:10});
             });
         }
 
+        // Excel con los filtros de la última búsqueda (lo que se ve en el modal).
+        function exportar() {
+            if (exportando || !filtros) return;
+            exportando = true;
+            var boton = $('#btn-tramas-unidad-excel'), html = boton.html(), nombre = 'Tramas.xlsx';
+            boton.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Exportando...');
+            fetch('{{ url('/unidades') }}/' + encodeURIComponent(unidadId) + '/tramas/excel?' + $.param(filtros), {
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            }).then(function (r) {
+                if (!r.ok) return r.json().catch(function () { return {}; }).then(function (e) { throw e; });
+                var m = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '');
+                if (!m) throw {}; // p. ej. sesión vencida: responde el login, no un Excel
+                nombre = m[1];
+                if (r.headers.get('X-Tramas-Hay-Mas') === '1')
+                    alert('El Excel incluye solo las ' + r.headers.get('X-Tramas-Total') + ' tramas más recientes. Reduzca el rango para exportar el resto.');
+                return r.blob();
+            }).then(function (blob) {
+                var a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = nombre;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+            }).catch(function (e) {
+                alert(e && e.message && !(e instanceof Error) ? e.message : 'No se pudo exportar a Excel.');
+            }).then(function () {
+                exportando = false;
+                boton.html(html).prop('disabled', total === 0);
+            });
+        }
+
+        $('#btn-tramas-unidad-excel').on('click', exportar);
         $(document).on('click', '.btn-tramas-unidad', function (e) {
             e.stopPropagation();
             unidadId = this.getAttribute('data-id');
